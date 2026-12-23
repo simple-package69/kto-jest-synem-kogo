@@ -135,7 +135,10 @@
       </div>
       <label class="check" style="margin-top:8px"><input type="checkbox" id="inLaws"> <span data-i18n="inLaws">Dodaj też rodziny małżonków (krewni żony lub męża, krewni powinowatych)</span></label>
       <div id="fmsg" class="hint"></div>
-      <div class="row" style="margin-top:10px"><button class="danger" id="reset" data-i18n="startOver">Resetuj drzewo</button></div>
+      <div class="row" style="margin-top:10px">
+        <button id="redraw" data-i18n="redrawTree">Przerysuj drzewo</button>
+        <button class="danger" id="reset" data-i18n="startOver">Resetuj drzewo</button>
+      </div>
     </div>
     <div>
       <h2 data-i18n="selected">Wybrana osoba</h2>
@@ -789,6 +792,25 @@ function layout(visible=visiblePeople(computePaths()),tree=computePaths()){
   const rows={};order.forEach(p=>{(rows[gen[p.id]]=rows[gen[p.id]]||[]).push(p);});
   const keys=Object.keys(rows).map(Number).sort((a,b)=>a-b);
   const kids={};order.forEach(p=>kids[p.id]=childrenOf(p).filter(c=>visible.has(c.id)));
+  const siblingGroups=new Map();
+  order.forEach(p=>{
+    if(!p.parents.length||p.parents.some(id=>visible.has(id)))return;
+    const key=p.parents.slice().sort((a,b)=>a-b).join('-');
+    let group=siblingGroups.get(key);
+    if(!group){group=[];siblingGroups.set(key,group);}
+    group.push(p);
+  });
+  const siblingRoutes=[],siblingTargets=new Map();
+  siblingGroups.forEach((members,key)=>{
+    if(members.length<2)return;
+    const anchor=members[0],sameGeneration=members.filter(s=>gen[s.id]===gen[anchor.id]);
+    if(sameGeneration.length<2)return;
+    siblingRoutes.push({members:sameGeneration,anchor,g:gen[anchor.id],group:'s'+key});
+    sameGeneration.slice(1).forEach((s,i)=>{
+      const distance=Math.ceil((i+1)/2)*STEP,offset=(i%2===0?-1:1)*distance;
+      siblingTargets.set(s.id,{anchor,offset});
+    });
+  });
   for(let it=0;it<140;it++){
     for(const k of (it%2?[...keys].reverse():keys)){
       const row=rows[k],want={};
@@ -802,6 +824,8 @@ function layout(visible=visiblePeople(computePaths()),tree=computePaths()){
           sum+=x[c.id]+(o?(x[p.id]<=x[o]?-STEP/2:STEP/2):0);w+=1;
         }
         for(const s of p.partners.filter(id=>visible.has(id))){sum+=2*(x[s]+(x[p.id]<=x[s]?-STEP:STEP));w+=2;}
+        const siblingTarget=siblingTargets.get(p.id);
+        if(siblingTarget){sum+=2*(x[siblingTarget.anchor.id]+siblingTarget.offset);w+=2;}
         want[p.id]=w?sum/w:x[p.id];
       }
       row.sort((a,b)=>want[a.id]-want[b.id]||x[a.id]-x[b.id]);
@@ -833,21 +857,6 @@ function layout(visible=visiblePeople(computePaths()),tree=computePaths()){
   const lanes=items=>{items.sort((a,b)=>a.lo-b.lo);const ends=[];
     items.forEach(it=>{let k=ends.findIndex(e=>e<it.lo-8);if(k<0){k=ends.length;ends.push(0);}ends[k]=it.hi;it.lane=k;});
     return ends.length;};
-  const siblingGroups=new Map();
-  order.forEach(p=>{
-    if(!p.parents.length||p.parents.some(id=>visible.has(id)))return;
-    const key=p.parents.slice().sort((a,b)=>a-b).join('-');
-    let group=siblingGroups.get(key);
-    if(!group){group=[];siblingGroups.set(key,group);}
-    group.push(p);
-  });
-  const siblingRoutes=[];
-  siblingGroups.forEach((members,key)=>{
-    if(members.length<2)return;
-    const anchor=members[0];
-    const sameGeneration=members.filter(s=>gen[s.id]===gen[anchor.id]);
-    if(sameGeneration.length>1)siblingRoutes.push({members:sameGeneration,anchor,g:gen[anchor.id],group:'s'+key});
-  });
   const y={},segs=[];let cy=0;
   const seg=(x1,y1,x2,y2,grp,c,collapseIds=[])=>segs.push({x1,y1,x2,y2,grp,c:c||'',color:'',collapseIds});
   const branchIdsForChild=(f,c)=>{
@@ -924,6 +933,7 @@ if(typeof document!=='undefined'){
   I18N.pl.branchHint='Kliknij krawędź gałęzi, aby ją zwinąć. Zwinięte gałęzie rozwiniesz z listy poniżej.';
   I18N.en.branchHint='Click a branch edge to collapse it. Expand collapsed branches from the list below.';
   I18N.pl.collapsedBranches='Zwinięte gałęzie';I18N.en.collapsedBranches='Collapsed branches';
+  I18N.pl.redrawTree='Przerysuj drzewo';I18N.en.redrawTree='Redraw tree';
   let lang='pl';
   const tr=k=>I18N[lang][k]||I18N.en[k]||k;
   const updatePanelToggle=()=>{
@@ -1013,6 +1023,7 @@ if(typeof document!=='undefined'){
     render();
   };
   $('del').onclick=()=>{removePerson(P(S.selected));S.selected=S.rootId;render();};
+  $('redraw').onclick=()=>{prevX={};render();};
   nameIn.oninput=()=>{P(S.selected).name=nameIn.value;render({keepName:true});};
   $('sexM').onclick=()=>{P(S.rootId).sex='M';render();};
   $('sexF').onclick=()=>{P(S.rootId).sex='F';render();};
