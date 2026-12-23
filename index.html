@@ -1,0 +1,992 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kto jest synem kogo?</title>
+<style>
+  body{--bg:#f5efe3;--pattern:radial-gradient(#d9d0bd 1px,transparent 1px);--psize:22px 22px;--ppos:0 0;
+    --ink:#2b2a26;--muted:#7a7468;--line:#9c9484;--panel:#fffaf0;--border:#ddd3bf;--field:#fff;--fieldb:#cfc5b0;
+    --m:#d5e4e1;--mb:#3f7a72;--mink:#22302e;--mkin:#2f5d50;--f:#f3d9cf;--fb:#b5573c;--fink:#3a221b;--fkin:#8a3f2a;
+    --accent:#2f5d50;--onaccent:#fff;--danger:#a3341f;--code:#efe7d6;--deco:""}
+  body[data-theme=evergreen]{--bg:#0f3d2e;--pattern:radial-gradient(rgba(255,255,255,.75) 1.6px,transparent 2.2px),radial-gradient(rgba(255,255,255,.4) 1px,transparent 1.6px);--psize:64px 64px,38px 38px;--ppos:0 0,19px 27px;
+    --ink:#f7f1e3;--muted:#b5cdbf;--line:#e8c66a;--panel:#12493a;--border:#1f6a4f;--field:#0d3527;--fieldb:#2f8061;
+    --m:#f7f1e3;--mb:#e8c66a;--mink:#143326;--mkin:#1f6a4f;--f:#b8122b;--fb:#e8c66a;--fink:#fff;--fkin:#ffe3a3;
+    --accent:#e8c66a;--onaccent:#143326;--danger:#ff9d8f;--code:#0d3527;--deco:" 🎄"}
+  body[data-theme=candy]{--bg:#fffdfb;--pattern:repeating-linear-gradient(135deg,rgba(200,16,46,.08) 0 14px,transparent 14px 28px);--psize:auto;--ppos:0 0;
+    --ink:#3a1418;--muted:#8a6468;--line:#c8102e;--panel:#fff;--border:#f1c9cf;--field:#fff;--fieldb:#e6aab3;
+    --m:#e3f3e6;--mb:#1f7a3a;--mink:#143320;--mkin:#1f7a3a;--f:#ffe1e5;--fb:#c8102e;--fink:#4a0f18;--fkin:#c8102e;
+    --accent:#c8102e;--onaccent:#fff;--danger:#8a0f20;--code:#ffe9ec;--deco:" 🎅"}
+  body[data-theme=winter]{--bg:#e9f3fb;--pattern:radial-gradient(#fff 2px,transparent 2.6px),radial-gradient(#fff 1.2px,transparent 1.8px);--psize:56px 56px,30px 30px;--ppos:0 0,15px 21px;
+    --ink:#17324a;--muted:#5d7a92;--line:#7fa3c2;--panel:#f7fbfe;--border:#cfe0ee;--field:#fff;--fieldb:#b8cfe2;
+    --m:#d3e6f6;--mb:#2f6c9e;--mink:#17324a;--mkin:#2f6c9e;--f:#fff;--fb:#8fb4d3;--fink:#17324a;--fkin:#44709a;
+    --accent:#2f6c9e;--onaccent:#fff;--danger:#a3341f;--code:#e1eef8;--deco:" ❄️"}
+  body[data-theme=hanukkah]{--bg:#0b2a5b;--pattern:radial-gradient(rgba(212,175,55,.8) 1.4px,transparent 2px),radial-gradient(rgba(220,230,250,.5) 1px,transparent 1.6px);--psize:70px 70px,42px 42px;--ppos:0 0,21px 31px;
+    --ink:#eef3fc;--muted:#a9bbdc;--line:#c9d3e6;--panel:#0f3470;--border:#24509a;--field:#0a2550;--fieldb:#3a65ad;
+    --m:#eef3fc;--mb:#9fb6dc;--mink:#0b2a5b;--mkin:#24509a;--f:#fff4cf;--fb:#d4af37;--fink:#3a2c05;--fkin:#8a6d12;
+    --accent:#d4af37;--onaccent:#0b2a5b;--danger:#ffb0a3;--code:#0a2550;--deco:" 🕎"}
+  body[data-theme=newyear]{--bg:#0b0b14;--pattern:radial-gradient(#f5c542 1.6px,transparent 2.2px),radial-gradient(#ff5fa2 1.3px,transparent 1.9px),radial-gradient(#5fd4ff 1.3px,transparent 1.9px);--psize:90px 90px,70px 70px,110px 110px;--ppos:0 0,33px 41px,57px 13px;
+    --ink:#f6f1e1;--muted:#a8a4b8;--line:#f5c542;--panel:#14141f;--border:#2b2b3d;--field:#0b0b14;--fieldb:#3b3b52;
+    --m:#1d1d2e;--mb:#f5c542;--mink:#fff;--mkin:#f5c542;--f:#2a1730;--fb:#ff5fa2;--fink:#fff;--fkin:#ff9cc6;
+    --accent:#f5c542;--onaccent:#14141f;--danger:#ff8f8f;--code:#0b0b14;--deco:" 🎆"}
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0}
+  body{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);background:var(--bg);display:flex;flex-direction:column}
+  #app{display:flex;flex:1;min-height:0}
+  #foot{flex:none;padding:7px 14px;font-size:12px;color:var(--muted);background:var(--panel);border-top:1px solid var(--border)}
+  #foot a{color:var(--accent)}
+  #canvas{flex:1;min-width:0;height:100%;cursor:grab;touch-action:none;background-color:var(--bg);
+    background-image:var(--pattern);background-size:var(--psize);background-position:var(--ppos)}
+  #canvas.drag{cursor:grabbing}
+  #panel{width:340px;flex:none;background:var(--panel);border-left:1px solid var(--border);padding:18px;overflow:auto;display:flex;flex-direction:column;gap:14px}
+  h1{font-family:Georgia,serif;font-size:22px;margin:0}
+  #panel>h1::after{content:var(--deco)}
+  h2{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 6px}
+  .term{font-family:Georgia,serif;font-size:18px;color:var(--accent)}
+  .en{font-size:14px;color:var(--muted);margin:2px 0 4px}
+  .path{font-size:12px;color:var(--muted);font-family:ui-monospace,monospace;word-break:break-all}
+  input[type=text],textarea,select{width:100%;padding:9px 10px;border:1px solid var(--fieldb);border-radius:8px;background:var(--field);font:inherit;color:inherit}
+  select{font-size:13px}
+  textarea{height:200px;font:12px/1.45 ui-monospace,Menlo,monospace;resize:vertical}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+  button{padding:8px 10px;border:1px solid var(--fieldb);border-radius:8px;background:var(--field);font:inherit;font-size:13px;cursor:pointer;color:inherit}
+  button:hover:not(:disabled){border-color:var(--accent);color:var(--accent)}
+  button:disabled{opacity:.4;cursor:default}
+  button.primary{background:var(--accent);color:var(--onaccent);border-color:var(--accent)}
+  button.primary:hover:not(:disabled){color:var(--onaccent);opacity:.9}
+  button.danger{color:var(--danger)}
+  .row{display:flex;gap:6px;flex-wrap:wrap}
+  .hint{font-size:12px;color:var(--muted);line-height:1.45}
+  label.sm{display:block;font-size:12px;color:var(--muted);margin:8px 0 6px}
+  label.check{display:flex;align-items:center;gap:8px;font-size:14px;cursor:pointer}
+  label.check input{width:16px;height:16px;accent-color:var(--accent)}
+  .err{font-size:12px;color:var(--danger);min-height:1em}
+  code{background:var(--code);padding:1px 4px;border-radius:4px}
+  .node{cursor:pointer}
+  .node rect{stroke-width:1.5}
+  .node.M rect{fill:var(--m);stroke:var(--mb)}
+  .node.F rect{fill:var(--f);stroke:var(--fb)}
+  .node.sel rect{stroke-width:4;filter:drop-shadow(0 3px 6px rgba(0,0,0,.35))}
+  .node text{text-anchor:middle;pointer-events:none;user-select:none}
+  .node .name{font:600 15px Georgia,serif}
+  .node .kin{font-size:11px;opacity:.8}
+  .node .kin.old{font-size:12px;font-style:italic;opacity:1}
+  .node.M .name,.node.M .kin{fill:var(--mink)} .node.M .kin.old{fill:var(--mkin)}
+  .node.F .name,.node.F .kin{fill:var(--fink)} .node.F .kin.old{fill:var(--fkin)}
+  #edges path{fill:none;stroke:var(--line);stroke-width:1.6;stroke-linecap:round}
+  #edges path.sp{stroke-dasharray:5 4}
+  #ctx{position:fixed;z-index:10;width:270px;padding:14px;background:var(--panel);color:var(--ink);border:1px solid var(--border);border-radius:12px;box-shadow:0 12px 32px rgba(0,0,0,.35)}
+  #ctx[hidden]{display:none}
+  #ctx .hint{margin:8px 0 10px}
+  @page{size:A4 landscape;margin:8mm}
+  @media print{
+    html,body{height:auto}
+    body{display:block;background:#fff}
+    #panel,#ctx{display:none!important}
+    #app{display:block}
+    #canvas{display:block;width:281mm;height:178mm;background:none}
+    #foot{border:0;background:none;padding:2mm 0 0;font-size:9pt;color:#000}
+    #foot a{color:#000}
+    .node.sel rect{stroke-width:1.5;filter:none}
+  }
+  @media (max-width:760px){#app{flex-direction:column}#panel{width:100%;height:50%;border-left:0;border-top:1px solid var(--border)}#canvas{height:50%}}
+</style>
+</head>
+<body>
+<div id="app">
+  <svg id="canvas"><g id="view"><g id="edges"></g><g id="nodes"></g></g></svg>
+  <aside id="panel">
+    <h1 data-i18n="title">Kto jest synem kogo?</h1>
+    <div>
+      <label class="check"><input type="checkbox" id="uiEn"> <span data-i18n="uiEn">English interface (interfejs po angielsku)</span></label>
+      <label class="check" style="margin-top:6px"><input type="checkbox" id="showEn" checked> <span data-i18n="showEn">Pokaż angielskie nazwy</span></label>
+      <label class="sm" for="theme" data-i18n="theme">Motyw</label>
+      <select id="theme">
+        <option value="basic" data-i18n="th_basic">Podstawowy</option>
+        <option value="evergreen" data-i18n="th_evergreen">Boże Narodzenie – choinka</option>
+        <option value="candy" data-i18n="th_candy">Boże Narodzenie – cukrowa laska</option>
+        <option value="winter" data-i18n="th_winter">Zima – śnieg</option>
+        <option value="hanukkah" data-i18n="th_hanukkah">Chanuka</option>
+        <option value="newyear" data-i18n="th_newyear">Nowy Rok</option>
+      </select>
+      <label class="sm" for="fillLevel" data-i18n="fillLabel">Dodaj pustą osobę dla każdej nazwanej relacji</label>
+      <div class="row">
+        <select id="fillLevel" style="flex:1;width:auto">
+          <option value="1" data-i18n="lv1">do stopnia 1 (rodzice, dzieci)</option>
+          <option value="2" selected data-i18n="lv2">do stopnia 2 (dziadkowie, rodzeństwo)</option>
+          <option value="3" data-i18n="lv3">do stopnia 3 (wujowie, bratankowie)</option>
+          <option value="4" data-i18n="lv4">do stopnia 4 (kuzyni)</option>
+          <option value="5" data-i18n="lv5">do stopnia 5</option>
+          <option value="6" data-i18n="lv6">do stopnia 6 (wszystko)</option>
+        </select>
+        <button id="fill" data-i18n="fill">Wypełnij drzewo</button>
+      </div>
+      <label class="check" style="margin-top:8px"><input type="checkbox" id="inLaws"> <span data-i18n="inLaws">Dodaj też rodziny małżonków (krewni żony lub męża, krewni powinowatych)</span></label>
+      <div id="fmsg" class="hint"></div>
+      <div class="row" style="margin-top:10px"><button class="danger" id="reset" data-i18n="startOver">Resetuj drzewo</button></div>
+    </div>
+    <div>
+      <h2 data-i18n="selected">Wybrana osoba</h2>
+      <div class="term" id="selTerm"></div>
+      <div class="en" id="selEn"></div>
+      <div class="path" id="selPath"></div>
+    </div>
+    <div>
+      <h2 data-i18n="name">Imię</h2>
+      <input type="text" id="name" data-i18n-ph="namePh" placeholder="Wpisz imię…">
+    </div>
+    <div id="sexBox">
+      <h2 data-i18n="startIs">Osoba początkowa to</h2>
+      <div class="grid"><button id="sexM" data-i18n="man">Mężczyzna</button><button id="sexF" data-i18n="woman">Kobieta</button></div>
+    </div>
+    <div>
+      <h2 data-i18n="addRel">Dodaj krewnego</h2>
+      <div class="grid">
+        <button data-add="father" data-i18n="father">+ Ojciec</button>
+        <button data-add="mother" data-i18n="mother">+ Matka</button>
+        <button data-add="brother" data-i18n="brother">+ Brat</button>
+        <button data-add="sister" data-i18n="sister">+ Siostra</button>
+        <button data-add="husband" data-i18n="husband">+ Mąż</button>
+        <button data-add="wife" data-i18n="wife">+ Żona</button>
+        <button data-add="son" data-i18n="son">+ Syn</button>
+        <button data-add="daughter" data-i18n="daughter">+ Córka</button>
+      </div>
+      <label class="sm" for="coParent" data-i18n="coLabel">Nowy syn lub córka jest dzieckiem tej osoby oraz:</label>
+      <select id="coParent"></select>
+      <div class="row" style="margin-top:10px"><button class="danger" id="del" data-i18n="remove">Usuń osobę</button></div>
+    </div>
+    <div>
+      <h2 data-i18n="treeData">Dane drzewa (JSON)</h2>
+      <textarea id="json" spellcheck="false"></textarea>
+      <div id="msg" class="err"></div>
+      <div class="row">
+        <button class="primary" id="apply" data-i18n="applyJson">Zastosuj JSON</button>
+        <button id="importJson" data-i18n="importJson">Importuj JSON</button>
+        <button id="copy" data-i18n="copy">Kopiuj</button>
+        <button id="download" data-i18n="exportJson">Eksportuj JSON</button>
+        <button id="print" data-i18n="print">Drukuj na A4 (poziomo)</button>
+      </div>
+      <input id="jsonFile" type="file" accept=".json,application/json" hidden>
+      <p class="hint" data-i18n="privacyHint">Drzewo jest przechowywane tylko w tej karcie i nie jest wysyłane ani zapisywane automatycznie. Zachowaj kopię przyciskiem „Eksportuj JSON”.</p>
+      <p class="hint" data-i18n-html="hintNames">Każdy wiersz nazywa osobę przez jej relację z osobą początkową, np. <code>"mother.sister": "Xyz"</code> znaczy „siostra mojej matki ma na imię Xyz”. Słowa: <code>father</code> ojciec, <code>mother</code> matka, <code>brother</code> brat, <code>sister</code> siostra, <code>husband</code> mąż, <code>wife</code> żona, <code>son</code> syn, <code>daughter</code> córka. Drugi brat to <code>brother[2]</code>, druga żona <code>wife[2]</code>. <code>son</code> to syn z pierwszym partnerem, <code>son(2)</code> syn z drugim partnerem, <code>son(0)</code> syn bez drugiego rodzica. Przeciągnij, aby przesunąć drzewo; przewiń, aby powiększyć.</p>
+    </div>
+    <div>
+      <h2 data-i18n="termsJson">Nazwy relacji jako JSON</h2>
+      <textarea id="terms" spellcheck="false"></textarea>
+      <div id="tmsg" class="err"></div>
+      <div class="row">
+        <button class="primary" id="applyTerms" data-i18n="applyTerms">Zastosuj nazwy</button>
+        <button id="defaultTerms" data-i18n="defaults">Przywróć domyślne</button>
+      </div>
+      <p class="hint" data-i18n-html="hintTerms">Każdy wpis podaje staropolską (<code>old</code>) i angielską (<code>en</code>) nazwę jednej relacji, zapisanej literami czytanymi od osoby początkowej: <code>F</code> ojciec, <code>M</code> matka, <code>S</code> syn, <code>D</code> córka, <code>B</code> brat, <code>Z</code> siostra, <code>H</code> mąż, <code>W</code> żona. Zatem <code>MZ</code> to siostra matki. <code>P</code> = dowolny rodzic, <code>C</code> = dowolne dziecko, <code>G</code> = dowolne rodzeństwo, <code>E</code> = małżonek. Gdy podano dwie formy z ♂ / ♀, pokazywana jest ta, która pasuje do osoby początkowej.</p>
+    </div>
+  </aside>
+</div>
+<footer id="foot"><span data-i18n="basedOn">Na podstawie zestawienia:</span> <a href="http://grzegorj.ugu.pl/popraw/pokzess.html" target="_blank" rel="noopener">Stopnie pokrewieństwa i powinowactwa – grzegorj.ugu.pl</a></footer>
+<div id="ctx" hidden>
+  <h2 data-i18n="ctxTitle">Nazwa tej relacji</h2>
+  <label class="sm" for="ctxOld" data-i18n="ctxOld">Po polsku</label>
+  <input type="text" id="ctxOld">
+  <label class="sm" for="ctxEn" data-i18n="ctxEn">Po angielsku</label>
+  <input type="text" id="ctxEn">
+  <p class="hint" data-i18n="ctxHint">Zmienia nazwę dla każdej osoby w tej samej relacji.</p>
+  <div class="row">
+    <button class="primary" id="ctxSave" data-i18n="save">Zapisz</button>
+    <button class="danger" id="ctxDel" data-i18n="remove">Usuń osobę</button>
+  </div>
+</div>
+<script>
+const W=200,H=74,GAP=26,STEP=W+GAP;
+let S={people:{},rootId:1,nextId:1,selected:1};
+let prevX={};
+
+/* ---------- data: each person has up to two parents (any sex) and any number of partners ---------- */
+function newPerson(sex){const p={id:S.nextId++,name:'',sex,parents:[],partners:[]};S.people[p.id]=p;return p;}
+function reset(sex){S.people={};S.nextId=1;prevX={};const r=newPerson(sex||'M');S.rootId=r.id;S.selected=r.id;return r;}
+const P=id=>S.people[id];
+const all=()=>Object.values(S.people);
+const byId=l=>l.slice().sort((a,b)=>a.id-b.id);
+const childrenOf=p=>all().filter(c=>c.parents.includes(p.id));
+const sameSet=(a,b)=>a.length===b.length&&a.every(x=>b.includes(x));
+const fullSiblings=p=>p.parents.length?all().filter(s=>s.id!==p.id&&sameSet(s.parents,p.parents)):[];
+const otherParent=(c,p)=>{const o=c.parents.find(id=>id!==p.id);return o?P(o):null;};
+function link(a,b){if(!a.partners.includes(b.id)){a.partners.push(b.id);b.partners.push(a.id);}}
+
+function addParent(p,sex){
+  if(p.parents.length>=2)return null;
+  const group=[p,...fullSiblings(p)],existing=p.parents.map(P),par=newPerson(sex);
+  group.forEach(c=>c.parents.push(par.id));
+  existing.forEach(o=>link(o,par));
+  return par;
+}
+function addSibling(p,sex){
+  if(!p.parents.length){addParent(p,'M');addParent(p,'F');}
+  const s=newPerson(sex);s.parents=[...p.parents];return s;
+}
+function addChild(p,sex,other){
+  const c=newPerson(sex);c.parents=[p.id];
+  if(other&&p.partners.includes(other.id))c.parents.push(other.id);
+  return c;
+}
+function addPartner(p,sex,adopt){
+  const s=newPerson(sex);link(p,s);
+  if(adopt&&p.partners.length===1)childrenOf(p).forEach(c=>{if(c.parents.length===1)c.parents.push(s.id);});
+  return s;
+}
+function removePerson(p){
+  if(p.id===S.rootId)return;
+  all().forEach(o=>{o.parents=o.parents.filter(i=>i!==p.id);o.partners=o.partners.filter(i=>i!==p.id);});
+  delete S.people[p.id];
+  const seen=new Set([S.rootId]),q=[S.rootId];
+  while(q.length){const a=P(q.shift());
+    [...a.parents,...a.partners,...childrenOf(a).map(c=>c.id)].forEach(id=>{if(!seen.has(id)){seen.add(id);q.push(id);}});}
+  all().forEach(o=>{if(!seen.has(o.id))delete S.people[o.id];});
+}
+
+/* ---------- relation paths & names JSON ---------- */
+const RELS=['father','mother','husband','wife','brother','sister','son','daughter'];
+const isM=x=>x.sex==='M',isF=x=>x.sex==='F';
+/* q: which partner is the other parent (undefined = first partner or none, 0 = none, n = n-th partner) */
+function coParentFor(p,q){
+  const prt=byId(p.partners.map(P));
+  if(q===undefined)return prt[0]||null;
+  if(q===0)return null;
+  return prt[q-1];
+}
+function relList(p,rel,q){
+  const par=byId(p.parents.map(P)),prt=byId(p.partners.map(P));
+  switch(rel){
+    case'father':return par.filter(isM);
+    case'mother':return par.filter(isF);
+    case'husband':return prt.filter(isM);
+    case'wife':return prt.filter(isF);
+    case'brother':return fullSiblings(p).filter(isM);
+    case'sister':return fullSiblings(p).filter(isF);
+    case'son':case'daughter':{
+      const o=coParentFor(p,q);if(o===undefined)return null;
+      return childrenOf(p).filter(c=>(rel==='son'?isM(c):isF(c))&&otherParent(c,p)===o);}
+  }
+  return null;
+}
+function createRel(p,rel,q){
+  switch(rel){
+    case'father':return addParent(p,'M');
+    case'mother':return addParent(p,'F');
+    case'husband':return addPartner(p,'M');
+    case'wife':return addPartner(p,'F');
+    case'brother':return addSibling(p,'M');
+    case'sister':return addSibling(p,'F');
+    case'son':return addChild(p,'M',coParentFor(p,q));
+    case'daughter':return addChild(p,'F',coParentFor(p,q));
+  }
+  return null;
+}
+/* breadth-first walk from the starting person; gives every person their shortest relation path */
+function computePaths(){
+  const rank={[S.rootId]:0},paths={[S.rootId]:[]},order=[S.rootId];
+  const ranked=l=>l.slice().sort((a,b)=>((rank[a.id]??1e9)-(rank[b.id]??1e9))||a.id-b.id);
+  for(let n=0;n<order.length;n++){
+    const p=P(order[n]);
+    const emit=(list,rel,q)=>ranked(list).forEach((r,i)=>{
+      if(rank[r.id]!==undefined)return;
+      rank[r.id]=order.length;paths[r.id]=[...paths[p.id],{rel,i:i+1,q}];order.push(r.id);});
+    const par=p.parents.map(P),prt=p.partners.map(P),sib=fullSiblings(p);
+    emit(par.filter(isM),'father');emit(par.filter(isF),'mother');
+    emit(prt.filter(isM),'husband');emit(prt.filter(isF),'wife');
+    emit(sib.filter(isM),'brother');emit(sib.filter(isF),'sister');
+    const pr=ranked(prt),kids=childrenOf(p);
+    const qOf=c=>{const o=otherParent(c,p);return o?pr.indexOf(o)+1:0;};
+    [...new Set(kids.map(qOf))].sort((a,b)=>a-b).forEach(q=>{
+      const tag=(q===1||(q===0&&!prt.length))?undefined:q;
+      emit(kids.filter(c=>isM(c)&&qOf(c)===q),'son',tag);
+      emit(kids.filter(c=>isF(c)&&qOf(c)===q),'daughter',tag);
+    });
+  }
+  return {paths,order};
+}
+const pathKey=steps=>steps.length?steps.map(s=>s.rel+(s.q!==undefined?'('+s.q+')':'')+(s.i>1?'['+s.i+']':'')).join('.'):'me';
+function exportData(){
+  const {paths,order}=computePaths(),names={};
+  order.forEach(id=>{names[pathKey(paths[id])]=P(id).name;});
+  return {sex:P(S.rootId).sex==='F'?'female':'male',names};
+}
+function importData(obj){
+  if(!obj||typeof obj!=='object')throw new Error('JSON must be an object');
+  let names=obj.names;
+  if(!names||typeof names!=='object'){names={...obj};delete names.sex;}
+  const root=reset(obj.sex==='female'?'F':'M');
+  const skipped=[];
+  const entries=Object.entries(names).map(([k,v],n)=>({k,v,n,d:k==='me'?0:k.split('.').length}))
+    .sort((a,b)=>a.d-b.d||a.n-b.n);
+  for(const e of entries){
+    if(e.k==='me'){root.name=String(e.v||'');continue;}
+    let p=root;
+    for(const part of e.k.split('.')){
+      const m=/^([a-z]+)(?:\((\d+)\))?(?:\[(\d+)\])?$/.exec(part.trim());
+      const i=m&&m[3]?+m[3]:1,q=m&&m[2]!==undefined?+m[2]:undefined;
+      if(!m||!RELS.includes(m[1])||i<1||i>40){p=null;break;}
+      let l=relList(p,m[1],q);
+      while(l&&l.length<i){l=createRel(p,m[1],q)?relList(p,m[1],q):null;}
+      if(!l){p=null;break;}
+      p=l[i-1];
+    }
+    if(p)p.name=String(e.v||'');else skipped.push(e.k);
+  }
+  return skipped;
+}
+/* ---------- relation terms (old Polish + English), editable as JSON ---------- */
+const DEFAULT_TERMS={
+  "me": {"old": "ja", "en": "me"},
+  "F": {"old": "ojciec", "en": "father"},
+  "M": {"old": "matka", "en": "mother"},
+  "S": {"old": "syn", "en": "son"},
+  "D": {"old": "córka", "en": "daughter"},
+  "B": {"old": "brat", "en": "brother"},
+  "Z": {"old": "siostra", "en": "sister"},
+  "PF": {"old": "dziadek", "en": "grandfather"},
+  "PM": {"old": "babcia", "en": "grandmother"},
+  "CS": {"old": "wnuk", "en": "grandson"},
+  "CD": {"old": "wnuczka", "en": "granddaughter"},
+  "FS": {"old": "brat przyrodni", "en": "halfbrother"},
+  "MS": {"old": "brat przyrodni", "en": "halfbrother"},
+  "FD": {"old": "siostra przyrodnia", "en": "halfsister"},
+  "MD": {"old": "siostra przyrodnia", "en": "halfsister"},
+  "FB": {"old": "stryj", "en": "uncle"},
+  "MB": {"old": "wuj", "en": "uncle"},
+  "FZ": {"old": "ciotka", "en": "aunt"},
+  "MZ": {"old": "sioła", "en": "aunt"},
+  "BS": {"old": "bratanek (♂) / brataniec (♀)", "en": "nephew"},
+  "ZS": {"old": "siostrzeniec", "en": "nephew"},
+  "BD": {"old": "bratanica", "en": "niece"},
+  "ZD": {"old": "siostrzenica", "en": "niece"},
+  "PPF": {"old": "pradziadek", "en": "great grandfather"},
+  "PPM": {"old": "prababcia", "en": "great grandmother"},
+  "CCS": {"old": "prawnuk", "en": "great grandson"},
+  "CCD": {"old": "prawnuczka", "en": "great granddaughter"},
+  "FPS": {"old": "stryj przyrodni", "en": "halfuncle"},
+  "MPS": {"old": "wuj przyrodni", "en": "halfuncle"},
+  "FPD": {"old": "ciotka przyrodnia", "en": "halfaunt"},
+  "MPD": {"old": "sioła przyrodnia", "en": "halfaunt"},
+  "PSS": {"old": "bratanek przyrodni (♂) / brataniec przyrodni (♀)", "en": "halfnephew"},
+  "PDS": {"old": "siostrzeniec przyrodni", "en": "halfnephew"},
+  "PSD": {"old": "bratanica przyrodnia", "en": "halfniece"},
+  "PDD": {"old": "siostrzenica przyrodnia", "en": "halfniece"},
+  "PFB": {"old": "prastryj", "en": "great uncle"},
+  "PMB": {"old": "prawuj", "en": "great uncle"},
+  "PFZ": {"old": "praciotka", "en": "great aunt"},
+  "PMZ": {"old": "prasioła", "en": "great aunt"},
+  "FBS": {"old": "brat stryjeczny", "en": "first cousin"},
+  "MBS": {"old": "brat wujeczny", "en": "first cousin"},
+  "FZS": {"old": "brat cioteczny", "en": "first cousin"},
+  "MZS": {"old": "brat siołeczny", "en": "first cousin"},
+  "FBD": {"old": "siostra stryjeczna", "en": "first cousin"},
+  "MBD": {"old": "siostra wujeczna", "en": "first cousin"},
+  "FZD": {"old": "siostra cioteczna", "en": "first cousin"},
+  "MZD": {"old": "siostra siołeczna", "en": "first cousin"},
+  "BCS": {"old": "wnuk stryjeczny (♂) / wnuk cioteczny (♀)", "en": "great nephew"},
+  "ZCS": {"old": "wnuk wujeczny (♂) / wnuk siołeczny (♀)", "en": "great nephew"},
+  "BCD": {"old": "wnuczka stryjeczna (♂) / wnuczka cioteczna (♀)", "en": "great niece"},
+  "ZCD": {"old": "wnuczka wujeczna (♂) / wnuczka siołeczna (♀)", "en": "great niece"},
+  "FFBS": {"old": "stryj stryjeczny", "en": "first cousin once removed (p)"},
+  "MFBS": {"old": "wuj stryjeczny", "en": "first cousin once removed (p)"},
+  "FMBS": {"old": "stryj wujeczny", "en": "first cousin once removed (p)"},
+  "MMBS": {"old": "wuj wujeczny", "en": "first cousin once removed (p)"},
+  "FFZS": {"old": "stryj cioteczny", "en": "first cousin once removed (p)"},
+  "MFZS": {"old": "wuj cioteczny", "en": "first cousin once removed (p)"},
+  "FMZS": {"old": "stryj siołeczny", "en": "first cousin once removed (p)"},
+  "MMZS": {"old": "wuj siołeczny", "en": "first cousin once removed (p)"},
+  "FFBD": {"old": "ciotka stryjeczna", "en": "first cousin once removed (p)"},
+  "MFBD": {"old": "sioła stryjeczna", "en": "first cousin once removed (p)"},
+  "FMBD": {"old": "ciotka wujeczna", "en": "first cousin once removed (p)"},
+  "MMBD": {"old": "sioła wujeczna", "en": "first cousin once removed (p)"},
+  "FFZD": {"old": "ciotka cioteczna", "en": "first cousin once removed (p)"},
+  "MFZD": {"old": "sioła cioteczna", "en": "first cousin once removed (p)"},
+  "FMZD": {"old": "ciotka siołeczna", "en": "first cousin once removed (p)"},
+  "MMZD": {"old": "sioła siołeczna", "en": "first cousin once removed (p)"},
+  "FBCS": {"old": "nieć 2. stopnia", "en": "first cousin once removed (r)"},
+  "MBCS": {"old": "nieć 2. stopnia", "en": "first cousin once removed (r)"},
+  "FZCS": {"old": "nieć 2. stopnia", "en": "first cousin once removed (r)"},
+  "MZCS": {"old": "nieć 2. stopnia", "en": "first cousin once removed (r)"},
+  "FBCD": {"old": "nieściora 2. stopnia", "en": "first cousin once removed (r)"},
+  "MBCD": {"old": "nieściora 2. stopnia", "en": "first cousin once removed (r)"},
+  "FZCD": {"old": "nieściora 2. stopnia", "en": "first cousin once removed (r)"},
+  "MZCD": {"old": "nieściora 2. stopnia", "en": "first cousin once removed (r)"},
+  "PFBCS": {"old": "brat prastryjeczny", "en": "second cousin"},
+  "PMBCS": {"old": "brat prawujeczny", "en": "second cousin"},
+  "PFZCS": {"old": "brat pracioteczny", "en": "second cousin"},
+  "PMZCS": {"old": "brat prasiołeczny", "en": "second cousin"},
+  "PFBCD": {"old": "siostra prastryjeczna", "en": "second cousin"},
+  "PMBCD": {"old": "siostra prawujeczna", "en": "second cousin"},
+  "PFZCD": {"old": "siostra pracioteczna", "en": "second cousin"},
+  "PMZCD": {"old": "siostra prasiołeczna", "en": "second cousin"},
+  "H": {"old": "mąż", "en": "husband"},
+  "W": {"old": "żona", "en": "wife"},
+  "MH": {"old": "ojczym", "en": "stepfather"},
+  "FW": {"old": "macocha", "en": "stepmother"},
+  "HF": {"old": "świekier", "en": "father-in-law"},
+  "WF": {"old": "teść", "en": "father-in-law"},
+  "HM": {"old": "świekra", "en": "mother-in-law"},
+  "WM": {"old": "teściowa", "en": "mother-in-law"},
+  "HMH": {"old": "świekier przybrany", "en": "stepfather-in-law"},
+  "WMH": {"old": "teść przybrany", "en": "stepfather-in-law"},
+  "HFW": {"old": "świekra przybrana", "en": "stepmother-in-law"},
+  "WFW": {"old": "teściowa przybrana", "en": "stepmother-in-law"},
+  "DH": {"old": "zięć", "en": "son-in-law"},
+  "SW": {"old": "snecha", "en": "daughter-in-law"},
+  "ES": {"old": "pasierb", "en": "stepson"},
+  "ED": {"old": "pasierbica", "en": "stepdaughter"},
+  "HDH": {"old": "zięć męża", "en": "stepson-in-law"},
+  "WDH": {"old": "zięć żony", "en": "stepson-in-law"},
+  "HSW": {"old": "snecha męża", "en": "stepdaughter-in-law"},
+  "WSW": {"old": "snecha żony", "en": "stepdaughter-in-law"},
+  "FMH": {"old": "dziadek przybrany 1", "en": "stepgrandfather"},
+  "MMH": {"old": "dziadek przybrany 1", "en": "stepgrandfather"},
+  "FFW": {"old": "babcia przybrana 1", "en": "stepgrandmother"},
+  "MFW": {"old": "babcia przybrana 1", "en": "stepgrandmother"},
+  "MHF": {"old": "dziadek przybrany 2", "en": "stepgrandfather"},
+  "FWF": {"old": "dziadek przybrany 2", "en": "stepgrandfather"},
+  "MHM": {"old": "babcia przybrana 2", "en": "stepgrandmother"},
+  "FWM": {"old": "babcia przybrana 2", "en": "stepgrandmother"},
+  "HPF": {"old": "praświekier", "en": "grandfather-in-law"},
+  "WPF": {"old": "prateść", "en": "grandfather-in-law"},
+  "HPM": {"old": "praświekra", "en": "grandmother-in-law"},
+  "WPM": {"old": "prateściowa", "en": "grandmother-in-law"},
+  "ZH": {"old": "swak", "en": "brother-in-law"},
+  "BW": {"old": "bratowa", "en": "sister-in-law"},
+  "HB": {"old": "dziewierz", "en": "brother-in-law"},
+  "WB": {"old": "szurzy", "en": "brother-in-law"},
+  "HZ": {"old": "zełwa", "en": "sister-in-law"},
+  "WZ": {"old": "świeść", "en": "sister-in-law"},
+  "HZH": {"old": "zełwin", "en": "co-brother-in-law"},
+  "WZH": {"old": "paszenog", "en": "co-brother-in-law"},
+  "HBW": {"old": "jątrew", "en": "co-sister-in-law"},
+  "WBW": {"old": "szurzyna", "en": "co-sister-in-law"},
+  "ZHB": {"old": "brat swaka", "en": "co-brother-in-law"},
+  "BWB": {"old": "brat bratowej", "en": "co-brother-in-law"},
+  "ZHZ": {"old": "siostra swaka", "en": "co-sister-in-law"},
+  "BWZ": {"old": "siostra bratowej", "en": "co-sister-in-law"},
+  "PDH": {"old": "swak przybrany", "en": "halfbrother-in-law"},
+  "PSW": {"old": "bratowa przybrana", "en": "halfsister-in-law"},
+  "PES": {"old": "brat przybrany", "en": "stepbrother"},
+  "PED": {"old": "siostra przybrana", "en": "stepsister"},
+  "HFS": {"old": "syn świekra", "en": "stepbrother-in-law"},
+  "WFS": {"old": "syn teścia", "en": "stepbrother-in-law"},
+  "HMS": {"old": "syn świekry", "en": "stepbrother-in-law"},
+  "WMS": {"old": "syn teściowej", "en": "stepbrother-in-law"},
+  "HFD": {"old": "córka świekra", "en": "stepsister-in-law"},
+  "WFD": {"old": "córka teścia", "en": "stepsister-in-law"},
+  "HMD": {"old": "córka świekry", "en": "stepsister-in-law"},
+  "WMD": {"old": "córka teściowej", "en": "stepsister-in-law"},
+  "HFDH": {"old": "zięć świekra", "en": "stepsister-in-law’s husband"},
+  "WFDH": {"old": "zięć teścia", "en": "stepsister-in-law’s husband"},
+  "HMDH": {"old": "zięć świekry", "en": "stepsister-in-law’s husband"},
+  "WMDH": {"old": "zięć teściowej", "en": "stepsister-in-law’s husband"},
+  "HFSW": {"old": "snecha świekra", "en": "stepbrother-in-law’s wife"},
+  "WFSW": {"old": "snecha teścia", "en": "stepbrother-in-law’s wife"},
+  "HMSW": {"old": "snecha świekry", "en": "stepbrother-in-law’s wife"},
+  "WMSW": {"old": "snecha teściowej", "en": "stepbrother-in-law’s wife"},
+  "DHF": {"old": "swat", "en": "co-father-in-law"},
+  "SWF": {"old": "swat", "en": "co-father-in-law"},
+  "DHM": {"old": "swatka", "en": "co-mother-in-law"},
+  "SWM": {"old": "swatka", "en": "co-mother-in-law"},
+  "CDH": {"old": "prazięć", "en": "grandson-in-law"},
+  "CSW": {"old": "prasnecha", "en": "granddaughter-in-law"},
+  "DHS": {"old": "wnuk przybrany 2", "en": "stepgrandson"},
+  "SWS": {"old": "wnuk przybrany 2", "en": "stepgrandson"},
+  "DHD": {"old": "wnuczka przybrana 2", "en": "stepgranddaughter"},
+  "SWD": {"old": "wnuczka przybrana 2", "en": "stepgranddaughter"},
+  "ESS": {"old": "wnuk przybrany 1", "en": "stepgrandson"},
+  "EDS": {"old": "wnuk przybrany 1", "en": "stepgrandson"},
+  "ESD": {"old": "wnuczka przybrana 1", "en": "stepgranddaughter"},
+  "EDD": {"old": "wnuczka przybrana 1", "en": "stepgranddaughter"},
+  "FZH": {"old": "pociot", "en": "uncle-in-law"},
+  "MZH": {"old": "posiół", "en": "uncle-in-law"},
+  "FBW": {"old": "stryjenka", "en": "aunt-in-law"},
+  "MBW": {"old": "wujenka", "en": "aunt-in-law"},
+  "MHB": {"old": "stryj przybrany", "en": "stepuncle-in-law"},
+  "FWB": {"old": "wuj przybrany", "en": "stepuncle-in-law"},
+  "MHZ": {"old": "ciotka przybrana", "en": "stepaunt-in-law"},
+  "FWZ": {"old": "sioła przybrana", "en": "stepaunt-in-law"},
+  "HFB": {"old": "stryj męża", "en": "father-in-law’s brother"},
+  "WFB": {"old": "stryj żony", "en": "father-in-law’s brother"},
+  "HMB": {"old": "wuj męża", "en": "mother-in-law’s brother"},
+  "WMB": {"old": "wuj żony", "en": "mother-in-law’s brother"},
+  "HFZ": {"old": "ciotka męża", "en": "father-in-law’s sister"},
+  "WFZ": {"old": "ciotka żony", "en": "father-in-law’s sister"},
+  "HMZ": {"old": "sioła męża", "en": "mother-in-law’s sister"},
+  "WMZ": {"old": "sioła żony", "en": "mother-in-law’s sister"},
+  "HFZH": {"old": "pociot męża", "en": "father-in-law’s sister’s husband"},
+  "WFZH": {"old": "pociot żony", "en": "father-in-law’s sister’s husband"},
+  "HMZH": {"old": "posiół męża", "en": "mother-in-law’s sister’s husband"},
+  "WMZH": {"old": "posiół żony", "en": "mother-in-law’s sister’s husband"},
+  "HFBW": {"old": "stryjenka męża", "en": "father-in-law’s brother’s wife"},
+  "WFBW": {"old": "stryjenka żony", "en": "father-in-law’s brother’s wife"},
+  "HMBW": {"old": "wujenka męża", "en": "mother-in-law’s brother’s wife"},
+  "WMBW": {"old": "wujenka żony", "en": "mother-in-law’s brother’s wife"},
+  "ZHF": {"old": "świekier siostry", "en": "brother-in-law’s father"},
+  "BWF": {"old": "teść brata", "en": "sister-in-law’s father"},
+  "ZHM": {"old": "świekra siostry", "en": "brother-in-law’s mother"},
+  "BWM": {"old": "teściowa brata", "en": "sister-in-law’s mother"},
+  "BDH": {"old": "zięć stryjeczny (♂) / zięć cioteczny (♀)", "en": "niece’s husband"},
+  "ZDH": {"old": "zięć wujeczny (♂) / zięć siołeczny (♀)", "en": "niece’s husband"},
+  "BSW": {"old": "snecha stryjeczna (♂) / snecha cioteczna (♀)", "en": "nephew’s wife"},
+  "ZSW": {"old": "snecha wujeczna (♂) / snecha siołeczna (♀)", "en": "nephew’s wife"},
+  "ZHS": {"old": "siostrzeniec przybrany", "en": "stepnephew-in-law"},
+  "BWS": {"old": "bratanek przybrany (♂) / brataniec przybrany (♀)", "en": "stepnephew-in-law"},
+  "ZHD": {"old": "siostrzenica przybrana", "en": "stepniece-in-law"},
+  "BWD": {"old": "bratanica przybrana", "en": "stepniece-in-law"},
+  "HBS": {"old": "pociotek", "en": "nephew-in-law"},
+  "WBS": {"old": "pociotek", "en": "nephew-in-law"},
+  "HZS": {"old": "pociotek", "en": "nephew-in-law"},
+  "WZS": {"old": "pociotek", "en": "nephew-in-law"},
+  "HBD": {"old": "pociotka", "en": "niece-in-law"},
+  "WBD": {"old": "pociotka", "en": "niece-in-law"},
+  "HZD": {"old": "pociotka", "en": "niece-in-law"},
+  "WZD": {"old": "pociotka", "en": "niece-in-law"},
+  "HBDH": {"old": "mąż pociotki", "en": "niece-in-law’s husband"},
+  "WBDH": {"old": "mąż pociotki", "en": "niece-in-law’s husband"},
+  "HZDH": {"old": "mąż pociotki", "en": "niece-in-law’s husband"},
+  "WZDH": {"old": "mąż pociotki", "en": "niece-in-law’s husband"},
+  "HBSW": {"old": "żona pociotka", "en": "nephew-in-law’s wife"},
+  "WBSW": {"old": "żona pociotka", "en": "nephew-in-law’s wife"},
+  "HZSW": {"old": "żona pociotka", "en": "nephew-in-law’s wife"},
+  "WZSW": {"old": "żona pociotka", "en": "nephew-in-law’s wife"},
+  "DHB": {"old": "dziewierz córki", "en": "son-in-law’s brother"},
+  "SWB": {"old": "szurzy syna", "en": "daughter-in-law’s brother"},
+  "DHZ": {"old": "zełwa córki", "en": "son-in-law’s sister"},
+  "SWZ": {"old": "świeść syna", "en": "daughter-in-law’s sister"},
+  "PFZH": {"old": "prapociot", "en": "great uncle-in-law"},
+  "PMZH": {"old": "praposiół", "en": "great uncle-in-law"},
+  "PFBW": {"old": "prastryjenka", "en": "great aunt-in-law"},
+  "PMBW": {"old": "prawujenka", "en": "great aunt-in-law"},
+  "FBDH": {"old": "swak stryjeczny", "en": "cousin’s husband"},
+  "MBDH": {"old": "swak wujeczny", "en": "cousin’s husband"},
+  "FZDH": {"old": "swak cioteczny", "en": "cousin’s husband"},
+  "MZDH": {"old": "swak siołeczny", "en": "cousin’s husband"},
+  "FBSW": {"old": "bratowa stryjeczna", "en": "cousin’s wife"},
+  "MBSW": {"old": "bratowa wujeczna", "en": "cousin’s wife"},
+  "FZSW": {"old": "bratowa cioteczna", "en": "cousin’s wife"},
+  "MZSW": {"old": "bratowa siołeczna", "en": "cousin’s wife"},
+  "HFBS": {"old": "brat stryjeczny męża", "en": "husband’s cousin"},
+  "WFBS": {"old": "brat stryjeczny żony", "en": "wife’s cousin"},
+  "HMBS": {"old": "brat wujeczny męża", "en": "husband’s cousin"},
+  "WMBS": {"old": "brat wujeczny żony", "en": "wife’s cousin"},
+  "HFZS": {"old": "brat cioteczny męża", "en": "husband’s cousin"},
+  "WFZS": {"old": "brat cioteczny żony", "en": "wife’s cousin"},
+  "HMZS": {"old": "brat siołeczny męża", "en": "husband’s cousin"},
+  "WMZS": {"old": "brat siołeczny żony", "en": "wife’s cousin"},
+  "HFBD": {"old": "siostra stryjeczna męża", "en": "husband’s cousin"},
+  "WFBD": {"old": "siostra stryjeczna żony", "en": "wife’s cousin"},
+  "HMBD": {"old": "siostra wujeczna męża", "en": "husband’s cousin"},
+  "WMBD": {"old": "siostra wujeczna żony", "en": "wife’s cousin"},
+  "HFZD": {"old": "siostra cioteczna męża", "en": "husband’s cousin"},
+  "WFZD": {"old": "siostra cioteczna żony", "en": "wife’s cousin"},
+  "HMZD": {"old": "siostra siołeczna męża", "en": "husband’s cousin"},
+  "WMZD": {"old": "siostra siołeczna żony", "en": "wife’s cousin"},
+  "HBCS": {"old": "prapociotek", "en": "great nephew-in-law"},
+  "WBCS": {"old": "prapociotek", "en": "great nephew-in-law"},
+  "HZCS": {"old": "prapociotek", "en": "great nephew-in-law"},
+  "WZCS": {"old": "prapociotek", "en": "great nephew-in-law"},
+  "HBCD": {"old": "prapociotka", "en": "great niece-in-law"},
+  "WBCD": {"old": "prapociotka", "en": "great niece-in-law"},
+  "HZCD": {"old": "prapociotka", "en": "great niece-in-law"},
+  "WZCD": {"old": "prapociotka", "en": "great niece-in-law"}
+};
+const GEN={father:'ojca',mother:'matki',husband:'męża',wife:'żony',brother:'brata',sister:'siostry',son:'syna',daughter:'córki'};
+const NOM={father:'ojciec',mother:'matka',husband:'mąż',wife:'żona',brother:'brat',sister:'siostra',son:'syn',daughter:'córka'};
+const LETTER={father:'F',mother:'M',husband:'H',wife:'W',brother:'B',sister:'Z',son:'S',daughter:'D'};
+const WILD={P:'[FM]',C:'[SD]',G:'[BZ]',E:'[HW]'};
+let TERMS={},MATCHERS=[];
+function setTerms(obj){
+  if(!obj||typeof obj!=='object'||Array.isArray(obj))throw new Error('terms must be an object');
+  const bad=[],clean={};
+  for(const [k,v] of Object.entries(obj)){
+    if((k!=='me'&&!/^[FMSDBZHWPCGE]+$/.test(k))||!v||typeof v!=='object'){bad.push(k);continue;}
+    clean[k]={old:String(v.old||''),en:String(v.en||'')};
+  }
+  TERMS=clean;
+  MATCHERS=Object.keys(clean).filter(k=>k!=='me').map(k=>({k,
+    re:new RegExp('^'+k.replace(/[PCGE]/g,c=>WILD[c])+'$'),w:(k.match(/[PCGE]/g)||[]).length}))
+    .sort((a,b)=>a.w-b.w);
+  return bad;
+}
+setTerms(DEFAULT_TERMS);
+const termsText=obj=>'{\n'+Object.entries(obj).map(([k,v])=>'  '+JSON.stringify(k)+': '+JSON.stringify(v)).join(',\n')+'\n}';
+function pickBySex(text,egoSex){
+  if(!/[♂♀]/.test(text))return text;
+  const want=egoSex==='M'?'♂':'♀',parts=text.split(' / ');
+  return (parts.find(p=>p.includes(want))||parts[0]).replace(/\s*\([♂♀]\)/,'');
+}
+/* steps: path from the starting person where brother/sister means a full sibling */
+function termFor(steps,egoSex){
+  const code=steps.map(s=>LETTER[s.rel]).join('');
+  const hit=code?MATCHERS.find(x=>x.re.test(code)):null;
+  const t=code?(hit?TERMS[hit.k]:null):TERMS.me;
+  const r=steps.map(s=>s.rel);
+  let old=t&&t.old?pickBySex(t.old,egoSex):'',en=t&&t.en?t.en:'';
+  if(!old)old=r.length?[NOM[r[r.length-1]],...r.slice(0,-1).reverse().map(x=>GEN[x])].join(' '):'ja';
+  if(!en)en=r.length?r.join("'s "):'me';
+  return {old,en,code:code||'me',key:hit?hit.k:null};
+}
+
+
+/* level = degree of the relation (parent/child = 1 step, brother/sister = 2, marriage = 0), as in the source table */
+function relationLevel(code){
+  let degree=0,gen=0,aff=false;
+  for(const ch of code){
+    if('FMP'.includes(ch)){degree++;gen--;}
+    else if('SDC'.includes(ch)){degree++;gen++;}
+    else if('BZG'.includes(ch))degree+=2;
+    else aff=true;
+  }
+  return {kind:aff?'aff':'kin',degree,gen};
+}
+/* adds an empty person for every named relation whose level is <= maxLevel */
+/* withInLaws=false keeps to the starting person's own side: blood relatives and their spouses,
+   but nobody reached through a spouse (wife's parents, brother-in-law's brother…) */
+function fillNamedRelations(maxLevel,withInLaws){
+  const before=all().length,root=P(S.rootId),codes=new Set();
+  const expand=(code,i,acc)=>{
+    /* a child step right after a parent step is a half-relation, right after a partner step a stepchild: both left out */
+    if(i===code.length){if(!/[FMHW][SD]/.test(acc)&&(withInLaws||!/[HW]./.test(acc)))codes.add(acc);return;}
+    const o={P:'FM',C:'SD',G:'BZ',E:'HW'}[code[i]]||code[i];
+    for(const ch of o)expand(code,i+1,acc+ch);
+  };
+  Object.keys(TERMS).forEach(k=>{if(k!=='me'&&relationLevel(k).degree<=maxLevel)expand(k,0,'');});
+  const first=l=>byId(l)[0];
+  const isE=c=>'HW'.includes(c[c.length-1])?0:1;
+  [...codes].sort((x,y)=>x.length-y.length||isE(x)-isE(y)||(x<y?-1:1)).forEach(code=>{
+    let p=root,prev=null,prevKind='';
+    for(const ch of code){
+      const sex='FBSH'.includes(ch)?'M':'F';let n=null,kind;
+      if(ch==='F'||ch==='M'){kind='parent';
+        n=first(p.parents.map(P).filter(x=>x.sex===sex))||addParent(p,sex);}
+      else if(ch==='B'||ch==='Z'){kind='sibling';
+        n=first(fullSiblings(p).filter(x=>x.sex===sex))||addSibling(p,sex);}
+      else if(ch==='H'||ch==='W'){kind='partner';
+        /* only one partner per person, of the opposite sex; relations needing another partner are left out */
+        if(sex===p.sex)break;
+        n=first(p.partners.map(P).filter(x=>x.sex===sex));
+        if(n&&prev&&prev.parents.includes(n.id))break;
+        if(!n)n=addPartner(p,sex);}
+      else{kind='child';
+        const kids=childrenOf(p).filter(c=>c.sex===sex&&c!==prev);
+        if(prevKind==='parent')n=first(kids.filter(c=>!sameSet(c.parents,prev.parents)))||addChild(p,sex,null);
+        else if(prevKind==='partner')n=first(kids.filter(c=>!c.parents.includes(prev.id)))||addChild(p,sex,null);
+        else{
+          /* every child belongs to both spouses: give a single person a spouse first */
+          if(!n&&!(n=first(kids))){if(!p.partners.length)addPartner(p,p.sex==='M'?'F':'M');n=addChild(p,sex,coParentFor(p));}
+        }
+      }
+      if(!n)break;
+      prev=p;p=n;prevKind=kind;
+    }
+  });
+  return all().length-before;
+}
+
+/* connections (a couple with its children, or a single parent with children) that cross or
+   overlap each other get different colours; connections that cross nothing keep the plain line colour */
+const PALETTE=['#ff4d6d','#2ec4b6','#ff9f1c','#7b61ff','#80b918','#00b4d8','#e056fd','#b5651d'];
+function segsTouch(a,b){
+  const E=0.5,ha=a.y1===a.y2,hb=b.y1===b.y2;
+  const lo=(s,k)=>Math.min(s[k+'1'],s[k+'2']),hi=(s,k)=>Math.max(s[k+'1'],s[k+'2']);
+  if(ha!==hb){const h=ha?a:b,v=ha?b:a;
+    return v.x1>=lo(h,'x')-E&&v.x1<=hi(h,'x')+E&&h.y1>=lo(v,'y')-E&&h.y1<=hi(v,'y')+E;}
+  const k=ha?'x':'y',o=ha?'y':'x';
+  return Math.abs(a[o+'1']-b[o+'1'])<=E&&lo(a,k)<hi(b,k)-E&&lo(b,k)<hi(a,k)-E;
+}
+function crossingPairs(segs){
+  const adj={};
+  for(let i=0;i<segs.length;i++)for(let j=i+1;j<segs.length;j++){
+    const a=segs[i],b=segs[j];
+    if(a.grp!==b.grp&&segsTouch(a,b)){(adj[a.grp]=adj[a.grp]||new Set()).add(b.grp);(adj[b.grp]=adj[b.grp]||new Set()).add(a.grp);}
+  }
+  return adj;
+}
+function colorCrossings(segs){
+  const adj=crossingPairs(segs),col={};
+  Object.keys(adj).sort((a,b)=>adj[b].size-adj[a].size||(a<b?-1:1)).forEach(g=>{
+    const used=new Set([...adj[g]].map(n=>col[n]).filter(c=>c!==undefined));
+    let c=0;while(used.has(c)&&c<PALETTE.length-1)c++;
+    col[g]=c;
+  });
+  segs.forEach(s=>{if(col[s.grp]!==undefined)s.color=PALETTE[col[s.grp]];});
+  return col;
+}
+
+/* ---------- layout ----------
+   1. Every generation is one row.
+   2. Positions inside a row are relaxed so partners sit side by side, parents sit above
+      their children and links are as short as possible, without overlapping.
+   3. Links are routed only through the empty band between two rows (each on its own lane),
+      or through the gap between two neighbouring partners, so a line never runs over a person. */
+function layout(){
+  const gen={[S.rootId]:0},q=[S.rootId],order=[],x={};
+  x[S.rootId]=prevX[S.rootId]||0;
+  while(q.length){
+    const p=P(q.shift());order.push(p);let side=0;
+    const visit=(id,g,dx)=>{if(gen[id]===undefined){gen[id]=g;q.push(id);
+      x[id]=prevX[id]!==undefined?prevX[id]:x[p.id]+dx+order.length*0.001;}};
+    p.partners.forEach(id=>{visit(id,gen[p.id],(side++%2?-1:1)*0.5);});
+    p.parents.forEach((id,i)=>visit(id,gen[p.id]-1,i?0.3:-0.3));
+    childrenOf(p).forEach((c,i)=>visit(c.id,gen[p.id]+1,i*0.01));
+  }
+  const rows={};order.forEach(p=>{(rows[gen[p.id]]=rows[gen[p.id]]||[]).push(p);});
+  const keys=Object.keys(rows).map(Number).sort((a,b)=>a-b);
+  const kids={};order.forEach(p=>kids[p.id]=childrenOf(p));
+  for(let it=0;it<140;it++){
+    for(const k of (it%2?[...keys].reverse():keys)){
+      const row=rows[k],want={};
+      for(const p of row){
+        let sum=0,w=0;
+        if(p.parents.length===2){sum+=x[p.parents[0]]+x[p.parents[1]];w+=2;}
+        else if(p.parents.length===1){sum+=x[p.parents[0]];w+=1;}
+        for(const c of kids[p.id]){
+          const o=c.parents.find(id=>id!==p.id);
+          sum+=x[c.id]+(o?(x[p.id]<=x[o]?-STEP/2:STEP/2):0);w+=1;
+        }
+        for(const s of p.partners){sum+=2*(x[s]+(x[p.id]<=x[s]?-STEP:STEP));w+=2;}
+        want[p.id]=w?sum/w:x[p.id];
+      }
+      row.sort((a,b)=>want[a.id]-want[b.id]||x[a.id]-x[b.id]);
+      const blocks=[];
+      row.forEach((p,i)=>{
+        let b={sum:want[p.id]-i*STEP,n:1,start:i};
+        while(blocks.length&&blocks[blocks.length-1].sum/blocks[blocks.length-1].n>b.sum/b.n){
+          const a=blocks.pop();b={sum:a.sum+b.sum,n:a.n+b.n,start:a.start};}
+        blocks.push(b);
+      });
+      for(const b of blocks)for(let i=b.start;i<b.start+b.n;i++)x[row[i].id]=b.sum/b.n+i*STEP;
+    }
+  }
+  const off=x[S.rootId],X=p=>x[p.id]-off;
+  prevX={};order.forEach(p=>prevX[p.id]=X(p));
+
+  /* --- routing --- */
+  const between=(a,b)=>{const lo=Math.min(X(a),X(b)),hi=Math.max(X(a),X(b));
+    return rows[gen[a.id]].some(n=>X(n)>lo+1&&X(n)<hi-1);};
+  const unions=[];
+  order.forEach(a=>a.partners.forEach(bid=>{if(a.id<bid){const b=P(bid),lr=X(a)<=X(b)?[a,b]:[b,a];
+    unions.push({l:lr[0],r:lr[1],g:gen[a.id],adj:!between(a,b)});}}));
+  const fam={};
+  order.forEach(c=>{if(!c.parents.length)return;
+    const k=c.parents.slice().sort((m,n)=>m-n).join('-');
+    (fam[k]=fam[k]||{parents:c.parents.map(P),kids:[]}).kids.push(c);});
+  const lanes=items=>{items.sort((a,b)=>a.lo-b.lo);const ends=[];
+    items.forEach(it=>{let k=ends.findIndex(e=>e<it.lo-8);if(k<0){k=ends.length;ends.push(0);}ends[k]=it.hi;it.lane=k;});
+    return ends.length;};
+  const y={},segs=[];let cy=0;
+  const seg=(x1,y1,x2,y2,grp,c)=>segs.push({x1,y1,x2,y2,grp,c:c||'',color:''});
+  unions.forEach((u,i)=>{u.grp='u'+i;});
+  for(const g of keys){
+    y[g]=cy;const bottom=cy+H/2;
+    const br=unions.filter(u=>u.g===g&&!u.adj).map(u=>({u,lo:X(u.l)+W/4,hi:X(u.r)-W/4}));
+    const nBr=lanes(br);
+    br.forEach(b=>{const by=bottom+14+b.lane*10;b.u.by=by;b.u.jx=(b.lo+b.hi)/2;
+      seg(b.lo,bottom,b.lo,by,b.u.grp,'sp');seg(b.lo,by,b.hi,by,b.u.grp,'sp');seg(b.hi,by,b.hi,bottom,b.u.grp,'sp');});
+    unions.filter(u=>u.g===g&&u.adj).forEach(u=>seg(X(u.l)+W/2,cy,X(u.r)-W/2,cy,u.grp,'sp'));
+    const fams=Object.values(fam).filter(f=>gen[f.parents[0].id]===g).map(f=>{
+      let jx=X(f.parents[0]),jy=bottom,grp='f'+f.parents.map(q=>q.id).join('-');
+      if(f.parents.length===2){
+        const u=unions.find(u=>f.parents.includes(u.l)&&f.parents.includes(u.r));
+        if(u)grp=u.grp;
+        if(u&&u.adj){jx=(X(u.l)+X(u.r))/2;jy=cy;}else if(u){jx=u.jx;jy=u.by;}
+      }
+      const xs=f.kids.map(X);
+      return {f,jx,jy,grp,lo:Math.min(jx,...xs),hi:Math.max(jx,...xs)};
+    });
+    const nBar=lanes(fams),base=bottom+14+nBr*10+(nBr?8:0),top=base+Math.max(nBar,1)*10+16;
+    fams.forEach(F=>{const by=base+F.lane*10;
+      seg(F.jx,F.jy,F.jx,by,F.grp);seg(F.lo,by,F.hi,by,F.grp);
+      F.f.kids.forEach(c=>seg(X(c),by,X(c),top,F.grp));});
+    cy=top+H/2;
+  }
+  const dy=y[0],pos={};
+  order.forEach(p=>{pos[p.id]={x:X(p),y:y[gen[p.id]]-dy};});
+  segs.forEach(s=>{s.y1-=dy;s.y2-=dy;});
+  colorCrossings(segs);
+  return {pos,segs};
+}
+
+/* ---------- UI ---------- */
+if(typeof document!=='undefined'){
+  const $=id=>document.getElementById(id);
+  const svg=$('canvas'),view=$('view'),edgesG=$('edges'),nodesG=$('nodes'),nameIn=$('name'),jsonTa=$('json'),coSel=$('coParent');
+  for(const key of ['family-tree-v2','family-tree-term-edits-v1','family-tree-prefs-v1']){
+    try{localStorage.removeItem(key);}catch(_){}
+  }
+  try{history.replaceState(null,'',location.pathname+location.hash);}catch(_){}
+  const I18N={"pl": {"title": "Kto jest synem kogo?", "showEn": "Pokaż angielskie nazwy", "uiEn": "English interface (interfejs po angielsku)", "theme": "Motyw", "th_basic": "Podstawowy", "th_evergreen": "Boże Narodzenie – choinka", "th_candy": "Boże Narodzenie – cukrowa laska", "th_winter": "Zima – śnieg", "th_hanukkah": "Chanuka", "th_newyear": "Nowy Rok", "fillLabel": "Dodaj pustą osobę dla każdej nazwanej relacji", "lv1": "do stopnia 1 (rodzice, dzieci)", "lv2": "do stopnia 2 (dziadkowie, rodzeństwo)", "lv3": "do stopnia 3 (wujowie, bratankowie)", "lv4": "do stopnia 4 (kuzyni)", "lv5": "do stopnia 5", "lv6": "do stopnia 6 (wszystko)", "fill": "Wypełnij drzewo", "selected": "Wybrana osoba", "name": "Imię", "namePh": "Wpisz imię…", "startIs": "Osoba początkowa to", "man": "Mężczyzna", "woman": "Kobieta", "addRel": "Dodaj krewnego", "father": "+ Ojciec", "mother": "+ Matka", "brother": "+ Brat", "sister": "+ Siostra", "husband": "+ Mąż", "wife": "+ Żona", "son": "+ Syn", "daughter": "+ Córka", "coLabel": "Nowy syn lub córka jest dzieckiem tej osoby oraz:", "nobody": "nikogo więcej (brak drugiego rodzica)", "remove": "Usuń osobę", "share": "Udostępnij", "copyLink": "Kopiuj link", "copied": "Link skopiowany. Każdy, kto go otworzy, zobaczy to drzewo z tymi imionami.", "namesJson": "Imiona jako JSON", "applyJson": "Zastosuj JSON", "copy": "Kopiuj", "download": "Pobierz", "startOver": "Resetuj drzewo", "hintNames": "Każdy wiersz nazywa osobę przez jej relację z osobą początkową, np. <code>\"mother.sister\": \"Xyz\"</code> znaczy „siostra mojej matki ma na imię Xyz”. Słowa: <code>father</code> ojciec, <code>mother</code> matka, <code>brother</code> brat, <code>sister</code> siostra, <code>husband</code> mąż, <code>wife</code> żona, <code>son</code> syn, <code>daughter</code> córka. Drugi brat to <code>brother[2]</code>, druga żona <code>wife[2]</code>. <code>son</code> to syn z pierwszym partnerem, <code>son(2)</code> syn z drugim partnerem, <code>son(0)</code> syn bez drugiego rodzica. Przeciągnij, aby przesunąć drzewo; przewiń, aby powiększyć. Kliknij osobę prawym przyciskiem, aby zmienić nazwę jej relacji lub ją usunąć.", "termsJson": "Nazwy relacji jako JSON", "applyTerms": "Zastosuj nazwy", "defaults": "Przywróć domyślne", "hintTerms": "Każdy wpis podaje staropolską (<code>old</code>) i angielską (<code>en</code>) nazwę jednej relacji, zapisanej literami czytanymi od osoby początkowej: <code>F</code> ojciec, <code>M</code> matka, <code>S</code> syn, <code>D</code> córka, <code>B</code> brat, <code>Z</code> siostra, <code>H</code> mąż, <code>W</code> żona. Zatem <code>MZ</code> to siostra matki. <code>P</code> = dowolny rodzic, <code>C</code> = dowolne dziecko, <code>G</code> = dowolne rodzeństwo, <code>E</code> = małżonek. Gdy podano dwie formy z ♂ / ♀, pokazywana jest ta, która pasuje do osoby początkowej.", "nameKey": "klucz imienia: ", "termCode": "kod relacji: ", "noTerm": " (brak nazwy)", "notPlaced": "Nie udało się umieścić: ", "badJson": "Błędny JSON: ", "ignored": "Pominięte wpisy: ", "confirmReset": "Usunąć wszystkich i zacząć od jednej osoby?", "added": " – liczba dodanych osób.", "allThere": "Wszyscy z tego stopnia są już w drzewie.", "badLink": "Nie udało się odczytać udostępnionego linku.", "ctxTitle": "Nazwa tej relacji", "ctxOld": "Po polsku", "ctxEn": "Po angielsku", "save": "Zapisz", "ctxHint": "Zmienia nazwę dla każdej osoby w tej samej relacji.", "inLaws": "Dodaj też rodziny małżonków (krewni żony lub męża, krewni powinowatych)", "basedOn": "Na podstawie zestawienia:", "print": "Drukuj na A4 (poziomo)"}, "en": {"title": "Who is whose son?", "showEn": "Show English names", "uiEn": "English interface", "theme": "Theme", "th_basic": "Basic", "th_evergreen": "Christmas – evergreen", "th_candy": "Christmas – candy cane", "th_winter": "Winter – snow", "th_hanukkah": "Hanukkah", "th_newyear": "New Year", "fillLabel": "Add an empty person for every named relation", "lv1": "up to level 1 (parents, children)", "lv2": "up to level 2 (grandparents, siblings)", "lv3": "up to level 3 (uncles, nephews)", "lv4": "up to level 4 (cousins)", "lv5": "up to level 5", "lv6": "up to level 6 (everything)", "fill": "Fill tree", "selected": "Selected person", "name": "Name", "namePh": "Type a name…", "startIs": "Starting person is", "man": "Man", "woman": "Woman", "addRel": "Add a relative", "father": "+ Father", "mother": "+ Mother", "brother": "+ Brother", "sister": "+ Sister", "husband": "+ Husband", "wife": "+ Wife", "son": "+ Son", "daughter": "+ Daughter", "coLabel": "New son or daughter is a child of this person and:", "nobody": "nobody else (no other parent)", "remove": "Remove person", "share": "Share", "copyLink": "Copy share link", "copied": "Link copied. Anyone opening it sees this tree with these names.", "namesJson": "Names as JSON", "applyJson": "Apply JSON", "copy": "Copy", "download": "Download", "startOver": "Reset tree", "hintNames": "Each line names a person by how they are related to the starting person, e.g. <code>\"mother.sister\": \"Xyz\"</code> means \"my mother's sister is called Xyz\". A second brother is <code>brother[2]</code>, a second wife <code>wife[2]</code>. <code>son</code> is a son with the first partner, <code>son(2)</code> a son with the second partner, <code>son(0)</code> a son with no other parent. Drag to move the tree, scroll to zoom. Right-click a person to rename their relation or remove them.", "termsJson": "Relation terms as JSON", "applyTerms": "Apply terms", "defaults": "Restore defaults", "hintTerms": "Each entry gives the old Polish (<code>old</code>) and English (<code>en</code>) name for one relation, written as letters read from the starting person: <code>F</code> father, <code>M</code> mother, <code>S</code> son, <code>D</code> daughter, <code>B</code> brother, <code>Z</code> sister, <code>H</code> husband, <code>W</code> wife. So <code>MZ</code> is mother's sister. <code>P</code> = either parent, <code>C</code> = any child, <code>G</code> = any sibling, <code>E</code> = spouse. Where two forms are given with ♂ / ♀, the one matching the starting person is shown.", "nameKey": "names key: ", "termCode": "term code: ", "noTerm": " (no term defined)", "notPlaced": "Could not place: ", "badJson": "Invalid JSON: ", "ignored": "Ignored entries: ", "confirmReset": "Remove everyone and start again with one person?", "added": " people added.", "allThere": "Everyone for this level is already in the tree.", "badLink": "The shared link could not be read.", "ctxTitle": "Name of this relation", "ctxOld": "Polish", "ctxEn": "English", "save": "Save", "ctxHint": "Changes the name for everyone in this same relation.", "inLaws": "Also add the families of spouses (wife's or husband's relatives, in-laws' relatives)", "basedOn": "Based on the table:", "print": "Print on A4 (landscape)"}};
+  I18N.pl.treeData='Dane drzewa (JSON)';I18N.en.treeData='Family tree data (JSON)';
+  I18N.pl.importJson='Importuj JSON';I18N.en.importJson='Import JSON';
+  I18N.pl.exportJson='Eksportuj JSON';I18N.en.exportJson='Export JSON';
+  I18N.pl.privacyHint='Drzewo jest przechowywane tylko w tej karcie i nie jest wysyłane ani zapisywane automatycznie. Zachowaj kopię przyciskiem „Eksportuj JSON”.';
+  I18N.en.privacyHint='The tree stays in this tab and is not sent or saved automatically. Save a copy with “Export JSON”.';
+  let lang='pl';
+  const tr=k=>I18N[lang][k]||I18N.en[k]||k;
+  function applyLang(){
+    document.documentElement.lang=lang;document.title=tr('title');
+    document.querySelectorAll('[data-i18n]').forEach(e=>{e.textContent=tr(e.dataset.i18n);});
+    document.querySelectorAll('[data-i18n-html]').forEach(e=>{e.innerHTML=tr(e.dataset.i18nHtml);});
+    document.querySelectorAll('[data-i18n-ph]').forEach(e=>{e.placeholder=tr(e.dataset.i18nPh);});
+    ['fmsg','msg','tmsg'].forEach(id=>{$(id).textContent='';});
+  }
+  let T={x:0,y:0,k:1},coFor=null,showEn=true;
+  const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  const applyView=()=>view.setAttribute('transform',`translate(${T.x},${T.y}) scale(${T.k})`);
+  function render(opts={}){
+    if(!P(S.selected))S.selected=S.rootId;
+    const {pos,segs}=layout(),{paths}=computePaths(),root=P(S.rootId);
+    const cut=t=>t.length>30?t.slice(0,29)+'…':t;
+    edgesG.innerHTML=segs.map(s=>`<path class="${s.c}"${s.color?` style="stroke:${s.color};stroke-width:2.2"`:''} d="M${s.x1},${s.y1}L${s.x2},${s.y2}"/>`).join('');
+    nodesG.innerHTML=all().map(p=>{
+      const c=pos[p.id],nm=p.name.length>22?p.name.slice(0,21)+'…':p.name,t=termFor(paths[p.id],root.sex);
+      return `<g class="node ${p.sex}${p.id===S.selected?' sel':''}" data-id="${p.id}" transform="translate(${c.x},${c.y})">
+        <rect x="${-W/2}" y="${-H/2}" width="${W}" height="${H}" rx="12"/>
+        ${nm?`<text class="name" y="${showEn?-13:-4}">${esc(nm)}</text>`:''}
+        <text class="kin old" y="${nm?(showEn?7:17):(showEn?-3:5)}">${esc(cut(t.old))}</text>
+        ${showEn?`<text class="kin" y="${nm?24:15}">${esc(cut(t.en))}</text>`:''}</g>`;
+    }).join('');
+    const sel=P(S.selected),st=termFor(paths[sel.id],root.sex);
+    $('selTerm').textContent=st.old;$('selEn').textContent=showEn?st.en:'';
+    $('selPath').textContent=tr('nameKey')+pathKey(paths[sel.id])+'  ·  '+tr('termCode')+st.code+(st.key||st.code==='me'?'':tr('noTerm'));
+    if(!opts.keepName)nameIn.value=sel.name;
+    const isRoot=sel.id===S.rootId;
+    $('sexBox').style.display=isRoot?'':'none';
+    $('sexM').className=root.sex==='M'?'primary':'';$('sexF').className=root.sex==='F'?'primary':'';
+    document.querySelector('[data-add=father]').disabled=sel.parents.length>=2;
+    document.querySelector('[data-add=mother]').disabled=sel.parents.length>=2;
+    $('del').disabled=isRoot;
+    const keep=coFor===sel.id?coSel.value:null;coFor=sel.id;
+    coSel.innerHTML=sel.partners.map(id=>{const t=termFor(paths[id],root.sex);
+      return `<option value="${id}">${esc(P(id).name?P(id).name+' ('+t.old+')':t.old)}</option>`;}).join('')+'<option value="">'+esc(tr('nobody'))+'</option>';
+    if(keep!==null&&[...coSel.options].some(o=>o.value===keep))coSel.value=keep;
+    const data=exportData();
+    if(!opts.keepJson)jsonTa.value=JSON.stringify(data,null,2);
+  }
+
+  document.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>{
+    const p=P(S.selected),k=b.dataset.add;let n;
+    if(k==='father'||k==='mother')n=addParent(p,k==='father'?'M':'F');
+    else if(k==='brother'||k==='sister')n=addSibling(p,k==='brother'?'M':'F');
+    else if(k==='husband'||k==='wife')n=addPartner(p,k==='husband'?'M':'F',true);
+    else n=addChild(p,k==='son'?'M':'F',coSel.value?P(+coSel.value):null);
+    if(n){S.selected=n.id;render();nameIn.focus();}
+  });
+  $('del').onclick=()=>{removePerson(P(S.selected));S.selected=S.rootId;render();};
+  nameIn.oninput=()=>{P(S.selected).name=nameIn.value;render({keepName:true});};
+  $('sexM').onclick=()=>{P(S.rootId).sex='M';render();};
+  $('sexF').onclick=()=>{P(S.rootId).sex='F';render();};
+  const applyJson=text=>{
+    try{const sk=importData(JSON.parse(text));
+      $('msg').textContent=sk.length?tr('notPlaced')+sk.join(', '):'';render();}
+    catch(err){$('msg').textContent=tr('badJson')+err.message;}
+  };
+  $('apply').onclick=()=>applyJson(jsonTa.value);
+  const copyText=t=>{try{navigator.clipboard.writeText(t);}catch(_){const a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();document.execCommand('copy');a.remove();}};
+  $('copy').onclick=()=>copyText(jsonTa.value);
+  $('importJson').onclick=()=>$('jsonFile').click();
+  $('jsonFile').onchange=async ev=>{
+    const file=ev.target.files[0];if(!file)return;
+    try{const text=await file.text();jsonTa.value=text;applyJson(text);}
+    catch(err){$('msg').textContent=tr('badJson')+err.message;}
+    finally{ev.target.value='';}
+  };
+  $('download').onclick=()=>{
+    const text=JSON.stringify(exportData(),null,2);jsonTa.value=text;
+    const a=document.createElement('a');
+    const url=URL.createObjectURL(new Blob([text],{type:'application/json'}));
+    a.href=url;
+    a.download='family-tree.json';a.click();
+    setTimeout(()=>URL.revokeObjectURL(url),1000);
+  };
+  $('reset').onclick=()=>{if(confirm(tr('confirmReset'))){reset('M');$('msg').textContent='';$('fmsg').textContent='';render();}};
+
+  /* right-click a person: rename the relation (Polish and English) or remove the person */
+  const ctx=$('ctx');let ctxCode=null;
+  const hideCtx=()=>{ctx.hidden=true;};
+  svg.addEventListener('contextmenu',ev=>{
+    const g=ev.target.closest&&ev.target.closest('.node');
+    ev.preventDefault();
+    if(!g){hideCtx();return;}
+    S.selected=+g.dataset.id;render();
+    const st=termFor(computePaths().paths[S.selected],P(S.rootId).sex);
+    ctxCode=st.code;$('ctxOld').value=st.old;$('ctxEn').value=st.en;
+    $('ctxDel').disabled=S.selected===S.rootId;
+    ctx.hidden=false;
+    ctx.style.left=Math.max(8,Math.min(ev.clientX,innerWidth-290))+'px';
+    ctx.style.top=Math.max(8,Math.min(ev.clientY,innerHeight-300))+'px';
+    $('ctxOld').focus();$('ctxOld').select();
+  });
+  const saveCtx=()=>{
+    setTerms({...TERMS,[ctxCode]:{old:$('ctxOld').value.trim(),en:$('ctxEn').value.trim()}});
+    termsTa.value=termsText(TERMS);
+    hideCtx();render();
+  };
+  $('ctxSave').onclick=saveCtx;
+  $('ctxDel').onclick=()=>{removePerson(P(S.selected));S.selected=S.rootId;hideCtx();render();};
+  ctx.addEventListener('keydown',ev=>{if(ev.key==='Enter')saveCtx();else if(ev.key==='Escape')hideCtx();});
+  document.addEventListener('pointerdown',ev=>{if(!ctx.hidden&&!ctx.contains(ev.target))hideCtx();});
+  /* printing: the whole tree is fitted onto one landscape A4 page, in the basic colours */
+  let printSave=null;
+  window.addEventListener('beforeprint',()=>{
+    const {pos}=layout(),xs=Object.values(pos).map(p=>p.x),ys=Object.values(pos).map(p=>p.y);
+    const x0=Math.min(...xs)-W/2-20,y0=Math.min(...ys)-H/2-20;
+    hideCtx();printSave=document.body.dataset.theme;document.body.dataset.theme='basic';
+    svg.setAttribute('viewBox',[x0,y0,Math.max(...xs)+W/2+20-x0,Math.max(...ys)+H/2+20-y0].join(' '));
+    view.removeAttribute('transform');
+  });
+  window.addEventListener('afterprint',()=>{
+    svg.removeAttribute('viewBox');applyView();
+    if(printSave)document.body.dataset.theme=printSave;printSave=null;
+  });
+  $('print').onclick=()=>window.print();
+  let drag=null;
+  svg.addEventListener('pointerdown',ev=>{if(ev.button)return;drag={x:ev.clientX,y:ev.clientY,tx:T.x,ty:T.y,moved:false,target:ev.target};svg.setPointerCapture(ev.pointerId);});
+  svg.addEventListener('pointermove',ev=>{
+    if(!drag)return;
+    const dx=ev.clientX-drag.x,dy=ev.clientY-drag.y;
+    if(Math.abs(dx)+Math.abs(dy)>4){drag.moved=true;svg.classList.add('drag');}
+    if(drag.moved){T.x=drag.tx+dx;T.y=drag.ty+dy;applyView();}
+  });
+  svg.addEventListener('pointerup',()=>{
+    if(drag&&!drag.moved){const g=drag.target.closest&&drag.target.closest('.node');if(g){S.selected=+g.dataset.id;render();}}
+    drag=null;svg.classList.remove('drag');
+  });
+  svg.addEventListener('wheel',ev=>{
+    ev.preventDefault();
+    const r=svg.getBoundingClientRect(),mx=ev.clientX-r.left,my=ev.clientY-r.top;
+    const d=Math.max(-60,Math.min(60,ev.deltaY))*(ev.ctrlKey?0.01:0.002);
+    const k=Math.max(0.25,Math.min(2.5,T.k*Math.exp(-d)));
+    T.x=mx-(mx-T.x)*k/T.k;T.y=my-(my-T.y)*k/T.k;T.k=k;applyView();
+  },{passive:false});
+
+  const termsTa=$('terms');
+  termsTa.value=termsText(TERMS);
+  $('applyTerms').onclick=()=>{
+    try{const bad=setTerms(JSON.parse(termsTa.value));
+      $('tmsg').textContent=bad.length?tr('ignored')+bad.join(', '):'';
+      render();}
+    catch(err){$('tmsg').textContent=tr('badJson')+err.message;}
+  };
+  $('defaultTerms').onclick=()=>{setTerms(DEFAULT_TERMS);termsTa.value=termsText(TERMS);$('tmsg').textContent='';
+    render();};
+
+  applyLang();
+  $('uiEn').onchange=()=>{lang=$('uiEn').checked?'en':'pl';applyLang();render();};
+  document.body.dataset.theme=$('theme').value;
+  $('theme').onchange=()=>{document.body.dataset.theme=$('theme').value;};
+  $('showEn').onchange=()=>{showEn=$('showEn').checked;render();};
+  $('fill').onclick=()=>{
+    const n=fillNamedRelations(+$('fillLevel').value,$('inLaws').checked);
+    $('fmsg').textContent=n?n+tr('added'):tr('allThere');
+    render();
+  };
+  reset('M');
+  const r=svg.getBoundingClientRect();T.x=r.width/2;T.y=r.height/2;applyView();
+  render();
+}
+</script>
+</body>
+</html>
