@@ -842,11 +842,11 @@ function layout(visible=visiblePeople(computePaths()),tree=computePaths()){
     group.push(p);
   });
   const siblingBridges=[];
-  siblingGroups.forEach(members=>{
+  siblingGroups.forEach((members,key)=>{
     if(members.length<2)return;
     const anchor=members[0];
     members.slice(1).forEach(s=>{
-      if(gen[s.id]===gen[anchor.id])siblingBridges.push({a:anchor,b:s,g:gen[anchor.id]});
+      if(gen[s.id]===gen[anchor.id])siblingBridges.push({a:anchor,b:s,g:gen[anchor.id],group:'s'+key});
     });
   });
   const y={},segs=[];let cy=0;
@@ -886,10 +886,10 @@ function layout(visible=visiblePeople(computePaths()),tree=computePaths()){
     const sib=siblingBridges.filter(b=>b.g===g).map(b=>({...b,lo:Math.min(X(b.a),X(b.b)),hi:Math.max(X(b.a),X(b.b))}));
     lanes(sib);
     sib.forEach(b=>{
-      const by=cy-H/2-14-b.lane*10,grp='s'+b.a.id+'-'+b.b.id;
-      seg(X(b.a),cy-H/2,X(b.a),by,grp,'',[b.b.id]);
-      seg(X(b.a),by,X(b.b),by,grp,'',[b.b.id]);
-      seg(X(b.b),by,X(b.b),cy-H/2,grp,'',[b.b.id]);
+      const by=cy-H/2-14-b.lane*10;
+      seg(X(b.a),cy-H/2,X(b.a),by,b.group,'',[b.b.id]);
+      seg(X(b.a),by,X(b.b),by,b.group,'',[b.b.id]);
+      seg(X(b.b),by,X(b.b),cy-H/2,b.group,'',[b.b.id]);
     });
     cy=top+H/2;
   }
