@@ -992,7 +992,7 @@ function layout(visible=visiblePeople(computePaths()),tree=computePaths(),fixedP
     y[g]=cy;const bottom=cy+H/2;
     unions.filter(u=>u.g===g).forEach(u=>{
       const ids=tree.parentOf[u.l.id]===u.r.id?[u.l.id]:tree.parentOf[u.r.id]===u.l.id?[u.r.id]:[];
-      seg(X(u.l)+W/2,cy,X(u.r)-W/2,cy,u.grp,'sp',ids,[u.l.id],[u.r.id],undefined,undefined,'horizontal','horizontal');
+      seg(X(u.l)+W/2,cy,X(u.r)-W/2,cy,u.grp,'sp',ids,[u.l.id],[u.r.id],undefined,undefined,'right','left');
     });
     const fams=Object.values(fam).filter(f=>gen[f.parents[0].id]===g).map(f=>{
       let grp='f'+f.parents.map(q=>q.id).join('-');
@@ -1151,8 +1151,11 @@ if(typeof document!=='undefined'){
       const prev=i?points[i-1]:null,turned=prev&&((prev[0]===a[0])!==(a[0]===p[0]));
       return sum+length+(turned?TURN_PENALTY:0);
     },0)+routePenalty(points);
-    const outward=(point,side)=>side==='top'?[point[0],point[1]-PORT_STUB]:side==='bottom'?[point[0],point[1]+PORT_STUB]:
-      side==='left'?[point[0]-PORT_STUB,point[1]]:side==='right'?[point[0]+PORT_STUB,point[1]]:point;
+    const facingSpousePorts=(startSide==='right'&&endSide==='left')||(startSide==='left'&&endSide==='right');
+    const spouseStub=facingSpousePorts?Math.min(PORT_STUB,Math.max(0,Math.abs(end[0]-start[0])/3)):PORT_STUB;
+    const stubLength=(side,isStart)=>facingSpousePorts&&side===(isStart?startSide:endSide)?spouseStub:PORT_STUB;
+    const outward=(point,side,stub=PORT_STUB)=>side==='top'?[point[0],point[1]-stub]:side==='bottom'?[point[0],point[1]+stub]:
+      side==='left'?[point[0]-stub,point[1]]:side==='right'?[point[0]+stub,point[1]]:point;
     const ports=(point,ids,side)=>{
       const allowed=new Set(ids.map(Number)),candidates=[];
       const sides=['top','bottom','left','right'];
@@ -1206,7 +1209,8 @@ if(typeof document!=='undefined'){
     if(!startCandidates.length||!endCandidates.length)throw new Error('Could not find a connector port outside node bounds');
     let bestSimpleRoute=null,bestSimpleCost=Infinity,bestSimplePortPenalty=Infinity;
     startCandidates.forEach(candidateStart=>endCandidates.forEach(candidateEnd=>{
-      const routeStart=outward(candidateStart.point,candidateStart.side),routeEnd=outward(candidateEnd.point,candidateEnd.side);
+      const routeStart=outward(candidateStart.point,candidateStart.side,stubLength(candidateStart.side,true));
+      const routeEnd=outward(candidateEnd.point,candidateEnd.side,stubLength(candidateEnd.side,false));
       const buildRoute=route=>[
         ...(candidateStart.side?[candidateStart.point]:[]),...route,
         ...(candidateEnd.side?[candidateEnd.point]:[])
@@ -1238,12 +1242,12 @@ if(typeof document!=='undefined'){
     if(bestSimpleRoute&&bestSimplePortPenalty===0&&routePenalty(bestSimpleRoute)===0)return bestSimpleRoute;
     const linePoints=routedLines.flatMap(line=>[line.a,line.b]);
     const startOptions=startCandidates.map(port=>{
-      const point=outward(port.point,port.side);
+      const point=outward(port.point,port.side,stubLength(port.side,true));
       return {port:port.point,side:port.side,point,offset:port.distance+
         Math.abs(port.point[0]-point[0])+Math.abs(port.point[1]-point[1])+routePenalty([port.point,point])+port.penalty};
     });
     const endOptions=endCandidates.map(port=>{
-      const point=outward(port.point,port.side);
+      const point=outward(port.point,port.side,stubLength(port.side,false));
       return {port:port.point,side:port.side,point,offset:port.distance+
         Math.abs(port.point[0]-point[0])+Math.abs(port.point[1]-point[1])+routePenalty([port.point,point])+port.penalty};
     });
