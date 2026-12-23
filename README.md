@@ -11,11 +11,13 @@ Otwórz `index.html` w nowoczesnej przeglądarce. Aplikacja nie wymaga instalacj
 - Wybierz osobę i dodaj jej krewnego przyciskami w panelu.
 - Wpisz imię wybranej osoby. Płeć osoby początkowej można zmienić w panelu.
 - Kliknij krawędź gałęzi (obszar trafienia sięga 10 px po obu stronach), aby ją zwinąć. Możesz też wybrać osobę i użyć „Zwiń gałąź”. Zwijaj osobne gałęzie, np. rodziców żony lub męża, bez ukrywania ich rodzeństwa. Ukryte gałęzie rozwiniesz z listy w panelu.
-- „Przerysuj drzewo” ponownie rozmieszcza widoczne osoby i dopasowuje układ do ekranu, zachowując zwinięte gałęzie jako ukryte.
+- „Przerysuj drzewo” ponownie rozmieszcza widoczne osoby i dopasowuje układ do ekranu, zachowując zwinięte gałęzie jako ukryte. „Dopasuj drzewo” skaluje bieżący układ do dostępnego miejsca.
 - Użyj opcji „Wypełnij drzewo”, aby dodać puste osoby dla relacji do wybranego stopnia.
 - Przesuwaj drzewo przeciąganiem, powiększaj je kółkiem myszy. Przycisk przy panelu pozwala go zwinąć lub rozwinąć.
 - W sekcji „Dane drzewa (JSON)” wklej JSON i wybierz „Zastosuj JSON” albo zaimportuj plik. „Eksportuj JSON” pobiera plik z aktualnym drzewem.
 - „Drukuj na A4” otwiera okno drukowania.
+
+W stopce widoczna jest data modyfikacji wersji strony opublikowanej na GitHub Pages.
 
 JSON opisuje płeć osoby początkowej i imiona według ścieżek relacji, na przykład:
 

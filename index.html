@@ -33,8 +33,9 @@
   html,body{height:100%;margin:0}
   body{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);background:var(--bg);display:flex;flex-direction:column}
   #app{display:flex;flex:1;min-height:0}
-  #foot{flex:none;padding:7px 14px;font-size:12px;color:var(--muted);background:var(--panel);border-top:1px solid var(--border)}
+  #foot{flex:none;padding:7px 14px;font-size:12px;color:var(--muted);background:var(--panel);border-top:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
   #foot a{color:var(--accent)}
+  #version{white-space:nowrap}
   #canvas{flex:1;min-width:0;height:100%;cursor:grab;touch-action:none;background-color:var(--bg);
     background-image:var(--pattern);background-size:var(--psize);background-position:var(--ppos)}
   #canvas.drag{cursor:grabbing}
@@ -138,6 +139,7 @@
       <div id="fmsg" class="hint"></div>
       <div class="row" style="margin-top:10px">
         <button id="redraw" data-i18n="redrawTree">Przerysuj drzewo</button>
+        <button id="fitTree" data-i18n="fitTree">Dopasuj drzewo</button>
         <button class="danger" id="reset" data-i18n="startOver">Resetuj drzewo</button>
       </div>
     </div>
@@ -202,7 +204,10 @@
     </div>
   </aside>
 </div>
-<footer id="foot"><span data-i18n="basedOn">Na podstawie zestawienia:</span> <a href="http://grzegorj.ugu.pl/popraw/pokzess.html" target="_blank" rel="noopener">Stopnie pokrewieństwa i powinowactwa – grzegorj.ugu.pl</a></footer>
+<footer id="foot">
+  <span><span data-i18n="basedOn">Na podstawie zestawienia:</span> <a href="http://grzegorj.ugu.pl/popraw/pokzess.html" target="_blank" rel="noopener">Stopnie pokrewieństwa i powinowactwa – grzegorj.ugu.pl</a></span>
+  <span id="version"></span>
+</footer>
 <div id="ctx" hidden>
   <h2 data-i18n="ctxTitle">Nazwa tej relacji</h2>
   <label class="sm" for="ctxOld" data-i18n="ctxOld">Po polsku</label>
@@ -942,6 +947,8 @@ if(typeof document!=='undefined'){
   I18N.en.branchHint='Click a branch edge to collapse it. Expand collapsed branches from the list below.';
   I18N.pl.collapsedBranches='Zwinięte gałęzie';I18N.en.collapsedBranches='Collapsed branches';
   I18N.pl.redrawTree='Przerysuj drzewo';I18N.en.redrawTree='Redraw tree';
+  I18N.pl.fitTree='Dopasuj drzewo';I18N.en.fitTree='Fit tree';
+  I18N.pl.pageVersion='Wersja strony';I18N.en.pageVersion='Page version';
   let lang='pl';
   const tr=k=>I18N[lang][k]||I18N.en[k]||k;
   const updatePanelToggle=()=>{
@@ -956,10 +963,11 @@ if(typeof document!=='undefined'){
     document.querySelectorAll('[data-i18n]').forEach(e=>{e.textContent=tr(e.dataset.i18n);});
     document.querySelectorAll('[data-i18n-html]').forEach(e=>{e.innerHTML=tr(e.dataset.i18nHtml);});
     document.querySelectorAll('[data-i18n-ph]').forEach(e=>{e.placeholder=tr(e.dataset.i18nPh);});
+    $('version').textContent=tr('pageVersion')+': '+document.lastModified;
     updatePanelToggle();
     ['fmsg','msg','tmsg'].forEach(id=>{$(id).textContent='';});
   }
-  let T={x:0,y:0,k:1},coFor=null,showEn=true;
+  let T={x:0,y:0,k:1},renderedPos={},coFor=null,showEn=true;
   const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
   const applyView=()=>view.setAttribute('transform',`translate(${T.x},${T.y}) scale(${T.k})`);
   function render(opts={}){
@@ -968,6 +976,7 @@ if(typeof document!=='undefined'){
     while(!visible.has(S.selected)&&tree.parentOf[S.selected]!==undefined)S.selected=tree.parentOf[S.selected];
     if(!visible.has(S.selected))S.selected=S.rootId;
     const {pos,segs}=layout(visible),{paths}=tree,root=P(S.rootId);
+    renderedPos=pos;
     const cut=t=>t.length>30?t.slice(0,29)+'…':t;
     edgesG.innerHTML=segs.map(s=>{
       const d=`M${s.x1},${s.y1}L${s.x2},${s.y2}`;
@@ -1037,11 +1046,14 @@ if(typeof document!=='undefined'){
     render();
   };
   $('del').onclick=()=>{removePerson(P(S.selected));S.selected=S.rootId;render();};
-  $('redraw').onclick=()=>{
-    prevX={};
-    const pos=render(),bounds=svg.getBoundingClientRect();
-    T=fitTransform(pos,bounds.width,bounds.height);applyView();
+  const fitRenderedTree=()=>{
+    const bounds=svg.getBoundingClientRect();
+    T=fitTransform(renderedPos,bounds.width,bounds.height);applyView();
   };
+  $('redraw').onclick=()=>{
+    prevX={};render();fitRenderedTree();
+  };
+  $('fitTree').onclick=fitRenderedTree;
   nameIn.oninput=()=>{P(S.selected).name=nameIn.value;render({keepName:true});};
   $('sexM').onclick=()=>{P(S.rootId).sex='M';render();};
   $('sexF').onclick=()=>{P(S.rootId).sex='F';render();};
