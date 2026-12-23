@@ -140,6 +140,7 @@
       <div id="fmsg" class="hint"></div>
       <div class="row" style="margin-top:10px">
         <button id="redraw" data-i18n="redrawTree">Przerysuj drzewo</button>
+        <button id="redrawConnections" data-i18n="redrawConnections">Przerysuj połączenia</button>
         <button class="danger" id="reset" data-i18n="startOver">Resetuj drzewo</button>
       </div>
       <p class="hint" data-i18n="moveHint">Shift+klik dodaje lub usuwa osobę z zaznaczenia. Przeciągnij zaznaczoną osobę, aby przesunąć grupę po siatce; łączniki mają załamania 90°. Puste miejsce przesuwa całe drzewo.</p>
@@ -791,7 +792,7 @@ function colorCrossings(segs){
       and parents sit above their children, without overlapping.
    3. Links are routed only through the empty band between two rows (each on its own lane),
       or through the gap between two neighbouring partners, so a line never runs over a person. */
-function layout(visible=visiblePeople(computePaths()),tree=computePaths()){
+function layout(visible=visiblePeople(computePaths()),tree=computePaths(),fixedPositions=null){
   const gen={[S.rootId]:0},q=[S.rootId],order=[],x={};
   x[S.rootId]=prevX[S.rootId]||0;
   while(q.length){
@@ -839,6 +840,7 @@ function layout(visible=visiblePeople(computePaths()),tree=computePaths()){
       siblingTargets.set(s.id,{anchor,offset});
     });
   });
+  if(!fixedPositions){
   for(let it=0;it<140;it++){
     for(const k of (it%2?[...keys].reverse():keys)){
       const row=rows[k],want={};
@@ -941,8 +943,11 @@ function layout(visible=visiblePeople(computePaths()),tree=computePaths()){
     }
     if(!improved)break;
   }
-  const off=x[S.rootId],X=p=>x[p.id]-off;
-  prevX={};order.forEach(p=>prevX[p.id]=X(p));
+  }else{
+    order.forEach(p=>{x[p.id]=fixedPositions[p.id].x;});
+  }
+  const off=fixedPositions?0:x[S.rootId],X=p=>x[p.id]-off;
+  if(!fixedPositions){prevX={};order.forEach(p=>prevX[p.id]=X(p));}
 
   /* --- routing --- */
   const between=(a,b)=>{const lo=Math.min(X(a),X(b)),hi=Math.max(X(a),X(b));
@@ -959,7 +964,8 @@ function layout(visible=visiblePeople(computePaths()),tree=computePaths()){
   const lanes=items=>{items.sort((a,b)=>a.lo-b.lo);const ends=[];
     items.forEach(it=>{let k=ends.findIndex(e=>e<it.lo-8);if(k<0){k=ends.length;ends.push(0);}ends[k]=it.hi;it.lane=k;});
     return ends.length;};
-  const y={},segs=[];let cy=0;
+  const y={},rowCenter={},segs=[];let cy=0;
+  if(fixedPositions)keys.forEach(k=>{rowCenter[k]=rows[k].reduce((sum,p)=>sum+fixedPositions[p.id].y,0)/rows[k].length;});
   const seg=(x1,y1,x2,y2,grp,c,collapseIds=[],aIds=[],bIds=[],aYIds=aIds,bYIds=bIds)=>
     segs.push({x1,y1,x2,y2,grp,c:c||'',color:'',collapseIds,aIds,bIds,aYIds,bYIds});
   const branchIdsForChild=(f,c)=>{
@@ -968,6 +974,7 @@ function layout(visible=visiblePeople(computePaths()),tree=computePaths()){
   };
   unions.forEach((u,i)=>{u.grp='u'+i;});
   for(const g of keys){
+    if(fixedPositions)cy=rowCenter[g];else rowCenter[g]=cy;
     y[g]=cy;const bottom=cy+H/2;
     const br=unions.filter(u=>u.g===g&&!u.adj).map(u=>({u,lo:X(u.l)+W/4,hi:X(u.r)-W/4}));
     const nBr=lanes(br);
@@ -1002,7 +1009,10 @@ function layout(visible=visiblePeople(computePaths()),tree=computePaths()){
       const parents=F.f.parents.map(p=>p.id);
       seg(F.jx,F.jy,F.jx,by,F.grp,'',targets,parents,parents,F.sourceYIds,[]);
       seg(F.lo,by,F.hi,by,F.grp,'',targets,anchorsAt(F.lo,'parents'),anchorsAt(F.hi,'children'),[],[]);
-      F.f.kids.forEach(c=>seg(X(c),by,X(c),top,F.grp,'',branchIdsForChild(F.f,c),[c.id],[c.id],[],[c.id]));});
+      F.f.kids.forEach(c=>{
+        const childTop=fixedPositions?rowCenter[gen[c.id]]-H/2:top;
+        seg(X(c),by,X(c),childTop,F.grp,'',branchIdsForChild(F.f,c),[c.id],[c.id],[],[c.id]);
+      });});
     const sib=siblingRoutes.filter(b=>b.g===g).map(b=>({...b,lo:Math.min(...b.members.map(X)),hi:Math.max(...b.members.map(X))}));
     lanes(sib);
     sib.forEach(b=>{
@@ -1014,13 +1024,16 @@ function layout(visible=visiblePeople(computePaths()),tree=computePaths()){
         seg(X(members[i]),by,X(members[i+1]),by,b.group,'',[target.id],[members[i].id],[members[i+1].id],[],[]);
       }
     });
-    cy=top+H/2;
+    if(!fixedPositions)cy=top+H/2;
   }
-  const dy=y[0],pos={};
-  order.forEach(p=>{pos[p.id]={x:X(p),y:y[gen[p.id]]-dy};});
-  segs.forEach(s=>{s.y1-=dy;s.y2-=dy;});
+  const dy=fixedPositions?0:y[0],pos={},routeOffsets={};
+  order.forEach(p=>{
+    pos[p.id]=fixedPositions?{x:fixedPositions[p.id].x,y:fixedPositions[p.id].y}:{x:X(p),y:y[gen[p.id]]-dy};
+    if(fixedPositions)routeOffsets[p.id]={x:0,y:fixedPositions[p.id].y-rowCenter[gen[p.id]]};
+  });
+  if(!fixedPositions)segs.forEach(s=>{s.y1-=dy;s.y2-=dy;});
   colorCrossings(segs);
-  return {pos,segs};
+  return {pos,segs,routeOffsets};
 }
 
 /* ---------- UI ---------- */
@@ -1048,6 +1061,7 @@ if(typeof document!=='undefined'){
   I18N.en.branchHint='Click a branch edge to collapse it. Expand collapsed branches from the list below.';
   I18N.pl.collapsedBranches='Zwinięte gałęzie';I18N.en.collapsedBranches='Collapsed branches';
   I18N.pl.redrawTree='Przerysuj drzewo';I18N.en.redrawTree='Redraw tree';
+  I18N.pl.redrawConnections='Przerysuj połączenia';I18N.en.redrawConnections='Redraw connections';
   I18N.pl.pageVersion='Wersja strony';I18N.en.pageVersion='Page version';
   let lang='pl';
   const tr=k=>I18N[lang][k]||I18N.en[k]||k;
@@ -1094,6 +1108,14 @@ if(typeof document!=='undefined'){
       path.setAttribute('d',segmentPath(renderedSegs[+path.dataset.segmentIndex],extra));
     });
   };
+  const drawEdges=segs=>{
+    edgesG.innerHTML=segs.map((s,i)=>{
+      const d=segmentPath(s),index=`data-segment-index="${i}"`;
+      const line=`<path class="${s.c}" ${index}${s.color?` style="stroke:${s.color};stroke-width:2.2"`:''} d="${d}"/>`;
+      const hit=s.collapseIds.length?`<path class="edge-hit" ${index} data-collapse-ids="${s.collapseIds.join(',')}" d="${d}"/>`:'';
+      return line+hit;
+    }).join('');
+  };
   function render(opts={}){
     if(!P(S.selected))S.selected=S.rootId;
     const tree=computePaths(),visible=visiblePeople(tree);
@@ -1108,12 +1130,7 @@ if(typeof document!=='undefined'){
     });
     renderedPos=pos;renderedSegs=segs;
     const cut=t=>t.length>30?t.slice(0,29)+'…':t;
-    edgesG.innerHTML=segs.map((s,i)=>{
-      const d=segmentPath(s),index=`data-segment-index="${i}"`;
-      const line=`<path class="${s.c}" ${index}${s.color?` style="stroke:${s.color};stroke-width:2.2"`:''} d="${d}"/>`;
-      const hit=s.collapseIds.length?`<path class="edge-hit" ${index} data-collapse-ids="${s.collapseIds.join(',')}" d="${d}"/>`:'';
-      return line+hit;
-    }).join('');
+    drawEdges(segs);
     nodesG.innerHTML=all().filter(p=>visible.has(p.id)).map(p=>{
       const c=pos[p.id],nm=p.name.length>22?p.name.slice(0,21)+'…':p.name,t=termFor(paths[p.id],root.sex);
       return `<g class="node ${p.sex}${p.id===S.selected?' sel':''}${selectedNodes.has(p.id)?' multi-sel':''}" data-id="${p.id}" transform="translate(${c.x},${c.y})">
@@ -1180,6 +1197,12 @@ if(typeof document!=='undefined'){
     prevX={};manualOffsets={};
     const pos=render(),bounds=svg.getBoundingClientRect();
     T=fitTransform(pos,bounds.width,bounds.height);applyView();
+  };
+  $('redrawConnections').onclick=()=>{
+    const tree=computePaths(),visible=visiblePeople(tree);
+    const {pos,segs,routeOffsets}=layout(visible,tree,renderedPos);
+    renderedPos=pos;renderedSegs=segs;renderedOffsets=routeOffsets;
+    drawEdges(segs);
   };
   nameIn.oninput=()=>{P(S.selected).name=nameIn.value;render({keepName:true});};
   $('sexM').onclick=()=>{P(S.rootId).sex='M';render();};
@@ -1265,23 +1288,28 @@ if(typeof document!=='undefined'){
   svg.addEventListener('pointermove',ev=>{
     if(!drag)return;
     const dx=ev.clientX-drag.x,dy=ev.clientY-drag.y;
-    if(Math.abs(dx)+Math.abs(dy)>4){drag.moved=true;svg.classList.add('drag');}
-    if(!drag.moved)return;
     if(drag.kind==='nodes'){
       const x=Math.round(dx/T.k/GRID)*GRID,y=Math.round(dy/T.k/GRID)*GRID;
+      if(!drag.moved&&(Math.abs(dx)+Math.abs(dy)<=4||(!x&&!y)))return;
+      drag.moved=true;svg.classList.add('drag');
       drag.moveIds.forEach(id=>{
         const start=drag.startPositions[id],current={x:start.x+x,y:start.y+y};
         drag.offsets[id]={x,y};renderedPos[id]=current;
         nodesG.querySelector(`[data-id="${id}"]`).setAttribute('transform',`translate(${current.x},${current.y})`);
       });
       updateSegmentPaths(drag.offsets);
-    }else{T.x=drag.tx+dx;T.y=drag.ty+dy;applyView();}
+    }else{
+      if(Math.abs(dx)+Math.abs(dy)>4){drag.moved=true;svg.classList.add('drag');}
+      if(drag.moved){T.x=drag.tx+dx;T.y=drag.ty+dy;applyView();}
+    }
   });
   const finishDrag=ev=>{
     if(drag&&drag.moved&&drag.kind==='nodes'){
       drag.moveIds.forEach(id=>{
         const saved=manualOffsets[id]||{x:0,y:0},delta=drag.offsets[id];
         manualOffsets[id]={x:saved.x+delta.x,y:saved.y+delta.y};
+        const rendered=renderedOffsets[id]||{x:0,y:0};
+        renderedOffsets[id]={x:rendered.x+delta.x,y:rendered.y+delta.y};
       });
     }else if(ev.type!=='pointercancel'&&drag&&!drag.moved){
       const edge=drag.target.closest&&drag.target.closest('[data-collapse-ids]');
