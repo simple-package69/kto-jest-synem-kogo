@@ -782,6 +782,7 @@ function layout(visible=visiblePeople(computePaths()),tree=computePaths()){
     const visit=(id,g,dx)=>{if(visible.has(id)&&gen[id]===undefined){gen[id]=g;q.push(id);
       x[id]=prevX[id]!==undefined?prevX[id]:x[p.id]+dx+order.length*0.001;}};
     p.partners.filter(id=>visible.has(id)).forEach(id=>{visit(id,gen[p.id],(side++%2?-1:1)*0.5);});
+    fullSiblings(p).filter(s=>visible.has(s.id)).forEach(s=>visit(s.id,gen[p.id],(side++%2?-1:1)*0.5));
     p.parents.forEach((id,i)=>visit(id,gen[p.id]-1,i?0.3:-0.3));
     childrenOf(p).filter(c=>visible.has(c.id)).forEach((c,i)=>visit(c.id,gen[p.id]+1,i*0.01));
   }
@@ -832,6 +833,22 @@ function layout(visible=visiblePeople(computePaths()),tree=computePaths()){
   const lanes=items=>{items.sort((a,b)=>a.lo-b.lo);const ends=[];
     items.forEach(it=>{let k=ends.findIndex(e=>e<it.lo-8);if(k<0){k=ends.length;ends.push(0);}ends[k]=it.hi;it.lane=k;});
     return ends.length;};
+  const siblingGroups=new Map();
+  order.forEach(p=>{
+    if(!p.parents.length||p.parents.some(id=>visible.has(id)))return;
+    const key=p.parents.slice().sort((a,b)=>a-b).join('-');
+    let group=siblingGroups.get(key);
+    if(!group){group=[];siblingGroups.set(key,group);}
+    group.push(p);
+  });
+  const siblingBridges=[];
+  siblingGroups.forEach(members=>{
+    if(members.length<2)return;
+    const anchor=members[0];
+    members.slice(1).forEach(s=>{
+      if(gen[s.id]===gen[anchor.id])siblingBridges.push({a:anchor,b:s,g:gen[anchor.id]});
+    });
+  });
   const y={},segs=[];let cy=0;
   const seg=(x1,y1,x2,y2,grp,c,collapseIds=[])=>segs.push({x1,y1,x2,y2,grp,c:c||'',color:'',collapseIds});
   const branchIdsForChild=(f,c)=>{
@@ -866,6 +883,14 @@ function layout(visible=visiblePeople(computePaths()),tree=computePaths()){
       const targets=parentTargets.length?parentTargets:[...new Set(F.f.kids.flatMap(c=>branchIdsForChild(F.f,c)))];
       seg(F.jx,F.jy,F.jx,by,F.grp,'',targets);seg(F.lo,by,F.hi,by,F.grp,'',targets);
       F.f.kids.forEach(c=>seg(X(c),by,X(c),top,F.grp,'',branchIdsForChild(F.f,c)));});
+    const sib=siblingBridges.filter(b=>b.g===g).map(b=>({...b,lo:Math.min(X(b.a),X(b.b)),hi:Math.max(X(b.a),X(b.b))}));
+    lanes(sib);
+    sib.forEach(b=>{
+      const by=cy-H/2-14-b.lane*10,grp='s'+b.a.id+'-'+b.b.id;
+      seg(X(b.a),cy-H/2,X(b.a),by,grp,'',[b.b.id]);
+      seg(X(b.a),by,X(b.b),by,grp,'',[b.b.id]);
+      seg(X(b.b),by,X(b.b),cy-H/2,grp,'',[b.b.id]);
+    });
     cy=top+H/2;
   }
   const dy=y[0],pos={};
