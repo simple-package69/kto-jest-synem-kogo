@@ -1323,8 +1323,16 @@ if(typeof document!=='undefined'){
   const ctx=$('ctx');let ctxCode=null;
   const hideCtx=()=>{ctx.hidden=true;};
   svg.addEventListener('contextmenu',ev=>{
+    const edge=ev.target.closest&&ev.target.closest('[data-collapse-ids]');
     const g=ev.target.closest&&ev.target.closest('.node');
     ev.preventDefault();
+    if(edge&&ev.button===2){
+      const tree=computePaths(),ids=edge.dataset.collapseIds.split(',').map(Number);
+      ids.forEach(id=>collapsed.add(id));
+      if(ids.includes(S.selected))S.selected=tree.parentOf[S.selected]??S.rootId;
+      render();
+      return;
+    }
     if(!g){hideCtx();return;}
     S.selected=+g.dataset.id;render();
     const st=termFor(computePaths().paths[S.selected],P(S.rootId).sex);
@@ -1398,22 +1406,14 @@ if(typeof document!=='undefined'){
         renderedOffsets[id]={x:rendered.x+delta.x,y:rendered.y+delta.y};
       });
     }else if(ev.type!=='pointercancel'&&drag&&!drag.moved){
-      const edge=drag.target.closest&&drag.target.closest('[data-collapse-ids]');
-      if(edge){
-        const tree=computePaths(),ids=edge.dataset.collapseIds.split(',').map(Number);
-        ids.forEach(id=>collapsed.add(id));
-        if(ids.includes(S.selected))S.selected=tree.parentOf[S.selected]??S.rootId;
+      const g=drag.target.closest&&drag.target.closest('.node');
+      if(g){
+        const id=+g.dataset.id;
+        if(ev.shiftKey){
+          if(!selectedNodes.size&&S.selected!==id&&renderedPos[S.selected])selectedNodes.add(S.selected);
+          selectedNodes.has(id)?selectedNodes.delete(id):selectedNodes.add(id);
+        }else{selectedNodes.clear();S.selected=id;}
         render();
-      }else{
-        const g=drag.target.closest&&drag.target.closest('.node');
-        if(g){
-          const id=+g.dataset.id;
-          if(ev.shiftKey){
-            if(!selectedNodes.size&&S.selected!==id&&renderedPos[S.selected])selectedNodes.add(S.selected);
-            selectedNodes.has(id)?selectedNodes.delete(id):selectedNodes.add(id);
-          }else{selectedNodes.clear();S.selected=id;}
-          render();
-        }
       }
     }
     drag=null;svg.classList.remove('drag');
