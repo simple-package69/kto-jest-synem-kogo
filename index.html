@@ -233,17 +233,18 @@
   <p class="hint" data-i18n="ctxHint">Zmienia nazwę dla każdej osoby w tej samej relacji.</p>
   <div class="row">
     <button class="primary" id="ctxSave" data-i18n="save">Zapisz</button>
+    <button id="ctxHide" data-i18n="ctxHide">Ukryj osobę</button>
     <button class="danger" id="ctxDel" data-i18n="remove">Usuń osobę</button>
   </div>
 </div>
 <script>
 const W=200,H=74,GAP=26,STEP=W+GAP,GRID=20,ROUTE_GRID=GRID/4,MIN_ZOOM=0.01,MAX_ZOOM=2.5;
 let S={people:{},rootId:1,nextId:1,selected:1};
-let prevX={},collapsed=new Set(),manualOffsets={},selectedNodes=new Set();
+let prevX={},collapsed=new Set(),hiddenPeople=new Set(),manualOffsets={},selectedNodes=new Set();
 
 /* ---------- data: each person has up to two parents (any sex) and any number of partners ---------- */
 function newPerson(sex){const p={id:S.nextId++,name:'',sex,parents:[],partners:[]};S.people[p.id]=p;return p;}
-function reset(sex){S.people={};S.nextId=1;prevX={};collapsed.clear();manualOffsets={};selectedNodes.clear();const r=newPerson(sex||'M');S.rootId=r.id;S.selected=r.id;return r;}
+function reset(sex){S.people={};S.nextId=1;prevX={};collapsed.clear();hiddenPeople.clear();manualOffsets={};selectedNodes.clear();const r=newPerson(sex||'M');S.rootId=r.id;S.selected=r.id;return r;}
 const P=id=>S.people[id];
 const all=()=>Object.values(S.people);
 const byId=l=>l.slice().sort((a,b)=>a.id-b.id);
@@ -276,13 +277,13 @@ function addPartner(p,sex,adopt){
 }
 function removePerson(p){
   if(p.id===S.rootId)return;
-  collapsed.delete(p.id);delete manualOffsets[p.id];selectedNodes.delete(p.id);
+  collapsed.delete(p.id);hiddenPeople.delete(p.id);delete manualOffsets[p.id];selectedNodes.delete(p.id);
   all().forEach(o=>{o.parents=o.parents.filter(i=>i!==p.id);o.partners=o.partners.filter(i=>i!==p.id);});
   delete S.people[p.id];
   const seen=new Set([S.rootId]),q=[S.rootId];
   while(q.length){const a=P(q.shift());
     [...a.parents,...a.partners,...childrenOf(a).map(c=>c.id)].forEach(id=>{if(!seen.has(id)){seen.add(id);q.push(id);}});}
-  all().forEach(o=>{if(!seen.has(o.id)){delete S.people[o.id];delete manualOffsets[o.id];selectedNodes.delete(o.id);}});
+  all().forEach(o=>{if(!seen.has(o.id)){delete S.people[o.id];collapsed.delete(o.id);hiddenPeople.delete(o.id);delete manualOffsets[o.id];selectedNodes.delete(o.id);}});
 }
 
 /* ---------- relation paths & names JSON ---------- */
@@ -351,9 +352,9 @@ function visiblePeople(tree){
   const visible=new Set([S.rootId]),queue=[S.rootId];
   for(let i=0;i<queue.length;i++){
     const id=queue[i];
-    if(collapsed.has(id))continue;
+    if(collapsed.has(id)||hiddenPeople.has(id))continue;
     for(const child of tree.children[id]||[]){
-      if(collapsed.has(child))continue;
+      if(collapsed.has(child)||hiddenPeople.has(child))continue;
       visible.add(child);queue.push(child);
     }
   }
@@ -999,7 +1000,7 @@ function layout(visible=visiblePeople(computePaths()),tree=computePaths(),fixedP
       const u=unions.find(u=>f.parents.includes(u.l)&&f.parents.includes(u.r));
       if(u)grp=u.grp;
       const xs=[...f.parents.map(X),...f.kids.map(X)];
-      return {f,grp,lo:Math.min(...xs),hi:Math.max(...xs)};
+      return {f,grp,spouseLine:!!u,lo:Math.min(...xs),hi:Math.max(...xs)};
     });
     const nBar=lanes(fams),base=bottom+14,top=base+Math.max(nBar,1)*10+16;
     fams.forEach(F=>{const by=base+F.lane*10;
@@ -1011,7 +1012,10 @@ function layout(visible=visiblePeople(computePaths()),tree=computePaths(),fixedP
         return parentsAt.length&&kidsAt.length?(prefer==='parents'?parentsAt:kidsAt)
           :parentsAt.length?parentsAt:kidsAt;
       };
-      F.f.parents.forEach(p=>seg(X(p),bottom,X(p),by,F.grp,'fam',targets,[p.id],[p.id],[p.id],[],'bottom'));
+      if(F.f.parents.length===2&&F.spouseLine){
+        const parents=F.f.parents.map(p=>p.id),midX=(X(F.f.parents[0])+X(F.f.parents[1]))/2;
+        seg(midX,cy,midX,by,F.grp,'fam',targets,parents,parents,parents,[]);
+      }else F.f.parents.forEach(p=>seg(X(p),bottom,X(p),by,F.grp,'fam',targets,[p.id],[p.id],[p.id],[],'bottom'));
       seg(F.lo,by,F.hi,by,F.grp,'fam',targets,anchorsAt(F.lo,'parents'),anchorsAt(F.hi,'children'),[],[]);
       F.f.kids.forEach(c=>{
         const childTop=fixedPositions?rowCenter[gen[c.id]]-H/2:top;
@@ -1051,6 +1055,9 @@ if(typeof document!=='undefined'){
   try{history.replaceState(null,'',location.pathname+location.hash);}catch(_){}
   const I18N={"pl": {"title": "Kto jest synem kogo?", "showEn": "Pokaż angielskie nazwy", "uiEn": "English interface (interfejs po angielsku)", "theme": "Motyw", "th_basic": "Podstawowy", "th_evergreen": "Boże Narodzenie – choinka", "th_candy": "Boże Narodzenie – cukrowa laska", "th_winter": "Zima – śnieg", "th_hanukkah": "Chanuka", "th_newyear": "Nowy Rok", "fillLabel": "Dodaj pustą osobę dla każdej nazwanej relacji", "lv1": "do stopnia 1 (rodzice, dzieci)", "lv2": "do stopnia 2 (dziadkowie, rodzeństwo)", "lv3": "do stopnia 3 (wujowie, bratankowie)", "lv4": "do stopnia 4 (kuzyni)", "lv5": "do stopnia 5", "lv6": "do stopnia 6 (wszystko)", "fill": "Wypełnij drzewo", "selected": "Wybrana osoba", "name": "Imię", "namePh": "Wpisz imię…", "startIs": "Osoba początkowa to", "man": "Mężczyzna", "woman": "Kobieta", "addRel": "Dodaj krewnego", "father": "+ Ojciec", "mother": "+ Matka", "brother": "+ Brat", "sister": "+ Siostra", "husband": "+ Mąż", "wife": "+ Żona", "son": "+ Syn", "daughter": "+ Córka", "coLabel": "Nowy syn lub córka jest dzieckiem tej osoby oraz:", "nobody": "nikogo więcej (brak drugiego rodzica)", "remove": "Usuń osobę", "share": "Udostępnij", "copyLink": "Kopiuj link", "copied": "Link skopiowany. Każdy, kto go otworzy, zobaczy to drzewo z tymi imionami.", "namesJson": "Imiona jako JSON", "applyJson": "Zastosuj JSON", "copy": "Kopiuj", "download": "Pobierz", "startOver": "Resetuj drzewo", "hintNames": "Każdy wiersz nazywa osobę przez jej relację z osobą początkową, np. <code>\"mother.sister\": \"Xyz\"</code> znaczy „siostra mojej matki ma na imię Xyz”. Słowa: <code>father</code> ojciec, <code>mother</code> matka, <code>brother</code> brat, <code>sister</code> siostra, <code>husband</code> mąż, <code>wife</code> żona, <code>son</code> syn, <code>daughter</code> córka. Drugi brat to <code>brother[2]</code>, druga żona <code>wife[2]</code>. <code>son</code> to syn z pierwszym partnerem, <code>son(2)</code> syn z drugim partnerem, <code>son(0)</code> syn bez drugiego rodzica. Przeciągnij, aby przesunąć drzewo; przewiń, aby powiększyć. Kliknij osobę prawym przyciskiem, aby zmienić nazwę jej relacji lub ją usunąć.", "termsJson": "Nazwy relacji jako JSON", "applyTerms": "Zastosuj nazwy", "defaults": "Przywróć domyślne", "hintTerms": "Każdy wpis podaje staropolską (<code>old</code>) i angielską (<code>en</code>) nazwę jednej relacji, zapisanej literami czytanymi od osoby początkowej: <code>F</code> ojciec, <code>M</code> matka, <code>S</code> syn, <code>D</code> córka, <code>B</code> brat, <code>Z</code> siostra, <code>H</code> mąż, <code>W</code> żona. Zatem <code>MZ</code> to siostra matki. <code>P</code> = dowolny rodzic, <code>C</code> = dowolne dziecko, <code>G</code> = dowolne rodzeństwo, <code>E</code> = małżonek. Gdy podano dwie formy z ♂ / ♀, pokazywana jest ta, która pasuje do osoby początkowej.", "nameKey": "klucz imienia: ", "termCode": "kod relacji: ", "noTerm": " (brak nazwy)", "notPlaced": "Nie udało się umieścić: ", "badJson": "Błędny JSON: ", "ignored": "Pominięte wpisy: ", "confirmReset": "Usunąć wszystkich i zacząć od jednej osoby?", "added": " – liczba dodanych osób.", "allThere": "Wszyscy z tego stopnia są już w drzewie.", "badLink": "Nie udało się odczytać udostępnionego linku.", "ctxTitle": "Nazwa tej relacji", "ctxOld": "Po polsku", "ctxEn": "Po angielsku", "save": "Zapisz", "ctxHint": "Zmienia nazwę dla każdej osoby w tej samej relacji.", "inLaws": "Dodaj też rodziny małżonków (krewni żony lub męża, krewni powinowatych)", "basedOn": "Na podstawie zestawienia:", "print": "Drukuj na A4 (poziomo)"}, "en": {"title": "Who is whose son?", "showEn": "Show English names", "uiEn": "English interface", "theme": "Theme", "th_basic": "Basic", "th_evergreen": "Christmas – evergreen", "th_candy": "Christmas – candy cane", "th_winter": "Winter – snow", "th_hanukkah": "Hanukkah", "th_newyear": "New Year", "fillLabel": "Add an empty person for every named relation", "lv1": "up to level 1 (parents, children)", "lv2": "up to level 2 (grandparents, siblings)", "lv3": "up to level 3 (uncles, nephews)", "lv4": "up to level 4 (cousins)", "lv5": "up to level 5", "lv6": "up to level 6 (everything)", "fill": "Fill tree", "selected": "Selected person", "name": "Name", "namePh": "Type a name…", "startIs": "Starting person is", "man": "Man", "woman": "Woman", "addRel": "Add a relative", "father": "+ Father", "mother": "+ Mother", "brother": "+ Brother", "sister": "+ Sister", "husband": "+ Husband", "wife": "+ Wife", "son": "+ Son", "daughter": "+ Daughter", "coLabel": "New son or daughter is a child of this person and:", "nobody": "nobody else (no other parent)", "remove": "Remove person", "share": "Share", "copyLink": "Copy share link", "copied": "Link copied. Anyone opening it sees this tree with these names.", "namesJson": "Names as JSON", "applyJson": "Apply JSON", "copy": "Copy", "download": "Download", "startOver": "Reset tree", "hintNames": "Each line names a person by how they are related to the starting person, e.g. <code>\"mother.sister\": \"Xyz\"</code> means \"my mother's sister is called Xyz\". A second brother is <code>brother[2]</code>, a second wife <code>wife[2]</code>. <code>son</code> is a son with the first partner, <code>son(2)</code> a son with the second partner, <code>son(0)</code> a son with no other parent. Drag to move the tree, scroll to zoom. Right-click a person to rename their relation or remove them.", "termsJson": "Relation terms as JSON", "applyTerms": "Apply terms", "defaults": "Restore defaults", "hintTerms": "Each entry gives the old Polish (<code>old</code>) and English (<code>en</code>) name for one relation, written as letters read from the starting person: <code>F</code> father, <code>M</code> mother, <code>S</code> son, <code>D</code> daughter, <code>B</code> brother, <code>Z</code> sister, <code>H</code> husband, <code>W</code> wife. So <code>MZ</code> is mother's sister. <code>P</code> = either parent, <code>C</code> = any child, <code>G</code> = any sibling, <code>E</code> = spouse. Where two forms are given with ♂ / ♀, the one matching the starting person is shown.", "nameKey": "names key: ", "termCode": "term code: ", "noTerm": " (no term defined)", "notPlaced": "Could not place: ", "badJson": "Invalid JSON: ", "ignored": "Ignored entries: ", "confirmReset": "Remove everyone and start again with one person?", "added": " people added.", "allThere": "Everyone for this level is already in the tree.", "badLink": "The shared link could not be read.", "ctxTitle": "Name of this relation", "ctxOld": "Polish", "ctxEn": "English", "save": "Save", "ctxHint": "Changes the name for everyone in this same relation.", "inLaws": "Also add the families of spouses (wife's or husband's relatives, in-laws' relatives)", "basedOn": "Based on the table:", "print": "Print on A4 (landscape)"}};
   I18N.pl.treeData='Dane drzewa (JSON)';I18N.en.treeData='Family tree data (JSON)';
+  I18N.pl.ctxHide='Ukryj osobę';I18N.en.ctxHide='Hide person';
+  I18N.pl.hintNames=I18N.pl.hintNames.replace('Kliknij osobę prawym przyciskiem, aby zmienić nazwę jej relacji lub ją usunąć.','Kliknij osobę prawym przyciskiem, aby zmienić nazwę jej relacji, ukryć osobę lub ją usunąć.');
+  I18N.en.hintNames=I18N.en.hintNames.replace('Right-click a person to rename their relation or remove them.','Right-click a person to rename their relation, hide them or remove them.');
   I18N.pl.importJson='Importuj JSON';I18N.en.importJson='Import JSON';
   I18N.pl.exportJson='Eksportuj JSON';I18N.en.exportJson='Export JSON';
   I18N.pl.privacyHint='Drzewo jest przechowywane tylko w tej karcie i nie jest wysyłane ani zapisywane automatycznie. Zachowaj kopię przyciskiem „Eksportuj JSON”.';
@@ -1111,7 +1118,7 @@ if(typeof document!=='undefined'){
       return {id:+id,left:p.x-W/2-pad,right:p.x+W/2+pad,top:p.y-H/2-pad,bottom:p.y+H/2+pad};
     });
     // Even the highest-priority line crossing is 1,250x cheaper than entering a node.
-    const LINE_CROSS_PENALTY=100000,NODE_CROSS_PENALTY=1000000000,PORT_SIDE_PENALTY=1000000000000,
+    const ROUTE_REVERSAL_PENALTY=1000000,NODE_CROSS_PENALTY=1000000000,PORT_SIDE_PENALTY=1000000000000,
       TURN_PENALTY=GRID/2,PORT_STUB=10,LEVEL_DEVIATION_PENALTY=1000000,
       OPEN_SPACE_TARGET=60,OPEN_SPACE_PENALTY=200;
     const sameLevel=Math.abs(start[1]-end[1])<0.5;
@@ -1173,42 +1180,29 @@ if(typeof document!=='undefined'){
     const nodeCrossings=(a,b)=>boxes.reduce((n,r)=>n+(crossesBox(a,b,r)?1:0),0);
     const crossesAnchor=(a,b)=>boxes.some(r=>excluded.has(r.id)&&crossesBox(a,b,r));
     const crossesAnyAnchor=points=>points.slice(1).some((p,i)=>crossesAnchor(points[i],p));
-    const lineCrossings=(a,b)=>routedLines.reduce((n,line)=>{
-      if(line.group===group)return n;
-      const horizontalA=a[1]===b[1],horizontalB=line.a[1]===line.b[1];
-      let crosses;
-      if(horizontalA!==horizontalB){
-        const h=horizontalA?[a,b]:[line.a,line.b],v=horizontalA?[line.a,line.b]:[a,b];
-        const x=v[0][0],y=h[0][1];
-        crosses=x>Math.min(h[0][0],h[1][0])+0.5&&x<Math.max(h[0][0],h[1][0])-0.5&&
-          y>Math.min(v[0][1],v[1][1])+0.5&&y<Math.max(v[0][1],v[1][1])-0.5;
-      }else if(horizontalA){
-        crosses=Math.abs(a[1]-line.a[1])<0.5&&
-          Math.min(Math.max(a[0],b[0]),Math.max(line.a[0],line.b[0]))-
-          Math.max(Math.min(a[0],b[0]),Math.min(line.a[0],line.b[0]))>0.5;
-      }else{
-        crosses=Math.abs(a[0]-line.a[0])<0.5&&
-          Math.min(Math.max(a[1],b[1]),Math.max(line.a[1],line.b[1]))-
-          Math.max(Math.min(a[1],b[1]),Math.min(line.a[1],line.b[1]))>0.5;
-      }
-      return n+(crosses?(line.priority||1):0);
-    },0);
-    const pointCrossings=point=>routedLines.reduce((n,line)=>{
-      if(line.group===group)return n;
-      const crosses=line.a[1]===line.b[1]
-        ?Math.abs(point[1]-line.a[1])<0.5&&point[0]>Math.min(line.a[0],line.b[0])+0.5&&point[0]<Math.max(line.a[0],line.b[0])-0.5
-        :Math.abs(point[0]-line.a[0])<0.5&&point[1]>Math.min(line.a[1],line.b[1])+0.5&&point[1]<Math.max(line.a[1],line.b[1])-0.5;
-      return n+(crosses?(line.priority||1):0);
-    },0);
     const routePenalty=(points)=>points.slice(1).reduce((sum,p,i)=>
-      sum+nodeCrossings(points[i],p)*NODE_CROSS_PENALTY+lineCrossings(points[i],p)*LINE_CROSS_PENALTY+
-        openSpacePenalty(points[i],p),0)+
-      points.slice(1,-1).reduce((sum,p)=>sum+pointCrossings(p)*LINE_CROSS_PENALTY,0);
+      sum+nodeCrossings(points[i],p)*NODE_CROSS_PENALTY+openSpacePenalty(points[i],p),0);
+    const reversalPenalty=points=>{
+      let horizontal=0,vertical=0,penalty=0;
+      points.slice(1).forEach((point,i)=>{
+        const previous=points[i];
+        if(previous[1]===point[1]&&previous[0]!==point[0]){
+          const direction=point[0]>previous[0]?1:2;
+          if(horizontal&&horizontal!==direction)penalty+=ROUTE_REVERSAL_PENALTY;
+          horizontal=direction;
+        }else if(previous[0]===point[0]&&previous[1]!==point[1]){
+          const direction=point[1]>previous[1]?3:4;
+          if(vertical&&vertical!==direction)penalty+=ROUTE_REVERSAL_PENALTY;
+          vertical=direction;
+        }
+      });
+      return penalty;
+    };
     const routeCost=points=>points.slice(1).reduce((sum,p,i)=>{
       const a=points[i],length=Math.abs(a[0]-p[0])+Math.abs(a[1]-p[1]);
       const prev=i?points[i-1]:null,turned=prev&&((prev[0]===a[0])!==(a[0]===p[0]));
       return sum+length+(turned?TURN_PENALTY:0)+levelPenalty(a,p);
-    },0)+routePenalty(points);
+    },0)+routePenalty(points)+reversalPenalty(points);
     const facingSpousePorts=(startSide==='right'&&endSide==='left')||(startSide==='left'&&endSide==='right');
     const spouseStub=facingSpousePorts?Math.floor(Math.min(PORT_STUB,Math.max(0,Math.abs(end[0]-start[0])/3))/ROUTE_GRID)*ROUTE_GRID:PORT_STUB;
     const stubLength=(side,isStart)=>facingSpousePorts&&side===(isStart?startSide:endSide)?spouseStub:PORT_STUB;
@@ -1334,8 +1328,7 @@ if(typeof document!=='undefined'){
     const connect=(a,b)=>{
       const from=point(a),to=point(b),length=Math.abs(from[0]-to[0])+Math.abs(from[1]-to[1]);
       if(crossesAnchor(from,to))return;
-      const nodes=nodeCrossings(from,to),penalty=nodes*NODE_CROSS_PENALTY+
-        lineCrossings(from,to)*LINE_CROSS_PENALTY+openSpacePenalty(from,to);
+      const nodes=nodeCrossings(from,to),penalty=nodes*NODE_CROSS_PENALTY+openSpacePenalty(from,to);
       edges[a].push({to:b,dir:direction(from,to),length,penalty,nodes});
       edges[b].push({to:a,dir:direction(to,from),length,penalty,nodes});
     };
@@ -1354,7 +1347,8 @@ if(typeof document!=='undefined'){
       const availableEndOptions=[...availableEnds.values()];
       const heuristic=p=>Math.min(...availableEndOptions.map(option=>
         Math.abs(p[0]-option.point[0])+Math.abs(p[1]-option.point[1])+option.offset));
-      const states=edges.length*5,dist=new Float64Array(states).fill(Infinity),prev=new Int32Array(states).fill(-1),heap=[];
+      const stateFor=(v,dir,horizontal,vertical)=>v*125+dir*25+horizontal*5+vertical;
+      const states=edges.length*125,dist=new Float64Array(states).fill(Infinity),prev=new Int32Array(states).fill(-1),heap=[];
       const push=item=>{
         heap.push(item);let i=heap.length-1;
         while(i){const parent=(i-1)>>1;if(heap[parent].score<=item.score)break;heap[i]=heap[parent];i=parent;}
@@ -1369,23 +1363,41 @@ if(typeof document!=='undefined'){
       };
       startVertices.forEach(({vertex:startV,offset,port,point:startPoint})=>{
         if(!allowNodeCrossings&&nodeCrossings(port,startPoint)>0)return;
-        const initial=startV*5;
+        const initialDir=port[0]===startPoint[0]&&port[1]===startPoint[1]?0:direction(port,startPoint);
+        const initialHorizontal=initialDir&&initialDir<=2?initialDir:0;
+        const initialVertical=initialDir>=3?initialDir:0;
+        const initial=stateFor(startV,initialDir,initialHorizontal,initialVertical);
         if(offset>=dist[initial])return;
         const p=point(startV);dist[initial]=offset;
         push({state:initial,cost:offset,score:offset+heuristic(p)});
       });
-      let finish=-1;
+      let finish=-1,finishCost=Infinity;
       while(heap.length){
+        if(heap[0].score>=finishCost)break;
         const current=pop();if(current.cost!==dist[current.state])continue;
-        const at=Math.floor(current.state/5),dir=current.state%5;
+        const at=Math.floor(current.state/125),stateDetails=current.state%125;
+        const dir=Math.floor(stateDetails/25),horizontal=Math.floor(stateDetails%25/5),vertical=stateDetails%5;
         const endOption=availableEnds.get(at);
-        if(endOption){finish=current.state;break;}
+        if(endOption){
+          const endPoint=point(at),endDir=endOption.port[0]===endPoint[0]&&endOption.port[1]===endPoint[1]
+            ?0:direction(endPoint,endOption.port);
+          const reversal=endDir&&(endDir<=2?horizontal&&horizontal!==endDir:vertical&&vertical!==endDir)
+            ?ROUTE_REVERSAL_PENALTY:0;
+          const turned=endDir&&dir&&((dir<=2)!==(endDir<=2));
+          const cost=current.cost+endOption.offset+reversal+(turned?TURN_PENALTY:0);
+          if(cost<finishCost){finish=current.state;finishCost=cost;}
+        }
         edges[at].forEach(edge=>{
           if(!allowNodeCrossings&&edge.nodes)return;
-          const state=edge.to*5+edge.dir,p=point(edge.to);
-          const crossing=availableEnds.has(edge.to)?0:pointCrossings(p)*LINE_CROSS_PENALTY;
+          const nextHorizontal=edge.dir<=2?edge.dir:horizontal;
+          const nextVertical=edge.dir>=3?edge.dir:vertical;
+          const reversal=edge.dir<=2
+            ?horizontal&&horizontal!==edge.dir
+            :vertical&&vertical!==edge.dir;
+          const state=stateFor(edge.to,edge.dir,nextHorizontal,nextVertical),p=point(edge.to);
           const turned=dir&&((dir<=2)!==(edge.dir<=2));
-          const cost=current.cost+edge.length+edge.penalty+crossing+(turned?TURN_PENALTY:0)+levelPenalty(point(at),p);
+          const cost=current.cost+edge.length+edge.penalty+(reversal?ROUTE_REVERSAL_PENALTY:0)+
+            (turned?TURN_PENALTY:0)+levelPenalty(point(at),p);
           if(cost>=dist[state])return;
           dist[state]=cost;prev[state]=current.state;
           push({state,cost,score:cost+heuristic(p)});
@@ -1393,7 +1405,7 @@ if(typeof document!=='undefined'){
       }
       if(finish<0)return null;
       const path=[];
-      for(let state=finish;state!==-1;state=prev[state])path.push(point(Math.floor(state/5)));
+      for(let state=finish;state!==-1;state=prev[state])path.push(point(Math.floor(state/125)));
       return path.reverse();
     };
     // Keep routes node-free whenever possible; use the weighted fallback only when blocked.
@@ -1593,7 +1605,9 @@ if(typeof document!=='undefined'){
       item.type='button';item.textContent=tr('expandBranch')+': '+(person.name?person.name+' ('+term.old+')':term.old);
       item.onclick=()=>{
         let ancestor=id;
-        while(ancestor!==undefined){collapsed.delete(ancestor);ancestor=tree.parentOf[ancestor];}
+        while(ancestor!==undefined){
+          collapsed.delete(ancestor);hiddenPeople.delete(ancestor);ancestor=tree.parentOf[ancestor];
+        }
         S.selected=id;render();
       };
       collapsedList.appendChild(item);
@@ -1665,7 +1679,7 @@ if(typeof document!=='undefined'){
   };
   $('reset').onclick=()=>{if(confirm(tr('confirmReset'))){reset('M');renderedTreeSignature=null;$('msg').textContent='';$('fmsg').textContent='';render({resetLayout:true});}};
 
-  /* right-click a person: rename the relation (Polish and English) or remove the person */
+  /* right-click a person: rename, hide, or remove them */
   const ctx=$('ctx');let ctxCode=null;
   const hideCtx=()=>{ctx.hidden=true;};
   svg.addEventListener('contextmenu',ev=>{
@@ -1684,6 +1698,7 @@ if(typeof document!=='undefined'){
     const st=termFor(computePaths().paths[S.selected],P(S.rootId).sex);
     ctxCode=st.code;$('ctxOld').value=st.old;$('ctxEn').value=st.en;
     $('ctxDel').disabled=S.selected===S.rootId;
+    $('ctxHide').disabled=S.selected===S.rootId;
     ctx.hidden=false;
     ctx.style.left=Math.max(8,Math.min(ev.clientX,innerWidth-290))+'px';
     ctx.style.top=Math.max(8,Math.min(ev.clientY,innerHeight-300))+'px';
@@ -1695,6 +1710,11 @@ if(typeof document!=='undefined'){
     hideCtx();render();
   };
   $('ctxSave').onclick=saveCtx;
+  $('ctxHide').onclick=()=>{
+    const id=S.selected;
+    if(id===S.rootId)return;
+    hiddenPeople.add(id);collapsed.add(id);hideCtx();render();
+  };
   $('ctxDel').onclick=()=>{removePerson(P(S.selected));S.selected=S.rootId;hideCtx();render();};
   ctx.addEventListener('keydown',ev=>{if(ev.key==='Enter')saveCtx();else if(ev.key==='Escape')hideCtx();});
   document.addEventListener('pointerdown',ev=>{if(!ctx.hidden&&!ctx.contains(ev.target))hideCtx();});
