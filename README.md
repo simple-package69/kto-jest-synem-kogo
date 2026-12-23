@@ -24,11 +24,20 @@ JSON opisuje płeć osoby początkowej i imiona według ścieżek relacji, na pr
     "me": "Anna",
     "mother": "Maria",
     "mother.sister": "Ewa"
+  },
+  "terms": {
+    "set": {
+      "MZ": {
+        "old": "ciocia",
+        "en": "aunt"
+      }
+    },
+    "del": []
   }
 }
 ```
 
-W ścieżkach można używać relacji `father`, `mother`, `brother`, `sister`, `husband`, `wife`, `son` i `daughter`. Dodatkowe osoby oznacza się np. `brother[2]`; `son(2)` oznacza syna z drugim partnerem, a `son(0)` — syna bez drugiego rodzica.
+W ścieżkach można używać relacji `father`, `mother`, `brother`, `sister`, `husband`, `wife`, `son` i `daughter`. Dodatkowe osoby oznacza się np. `brother[2]`; `son(2)` oznacza syna z drugim partnerem, a `son(0)` — syna bez drugiego rodzica. Pole `terms` przechowuje nadpisane nazwy relacji (`set`) i usunięte nazwy (`del`), dzięki czemu są odtwarzane przy imporcie.
 
 ## Prywatność danych
 

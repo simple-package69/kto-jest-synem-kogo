@@ -319,12 +319,13 @@ const pathKey=steps=>steps.length?steps.map(s=>s.rel+(s.q!==undefined?'('+s.q+')
 function exportData(){
   const {paths,order}=computePaths(),names={};
   order.forEach(id=>{names[pathKey(paths[id])]=P(id).name;});
-  return {sex:P(S.rootId).sex==='F'?'female':'male',names};
+  return {sex:P(S.rootId).sex==='F'?'female':'male',names,terms:termEdits()};
 }
 function importData(obj){
   if(!obj||typeof obj!=='object')throw new Error('JSON must be an object');
+  if(obj.terms!==undefined)applyTermEdits(obj.terms);
   let names=obj.names;
-  if(!names||typeof names!=='object'){names={...obj};delete names.sex;}
+  if(!names||typeof names!=='object'){names={...obj};delete names.sex;delete names.terms;}
   const root=reset(obj.sex==='female'?'F':'M');
   const skipped=[];
   const entries=Object.entries(names).map(([k,v],n)=>({k,v,n,d:k==='me'?0:k.split('.').length}))
@@ -622,6 +623,28 @@ function setTerms(obj){
   return bad;
 }
 setTerms(DEFAULT_TERMS);
+function termEdits(){
+  const set={},del=[];
+  for(const k in TERMS){
+    const d=DEFAULT_TERMS[k];
+    if(!d||d.old!==TERMS[k].old||d.en!==TERMS[k].en)set[k]=TERMS[k];
+  }
+  for(const k in DEFAULT_TERMS)if(!TERMS[k])del.push(k);
+  return {set,del};
+}
+function applyTermEdits(edits){
+  if(!edits||typeof edits!=='object'||Array.isArray(edits))throw new Error('terms must be an object');
+  const set=edits.set===undefined?{}:edits.set,del=edits.del===undefined?[]:edits.del;
+  if(!set||typeof set!=='object'||Array.isArray(set))throw new Error('terms.set must be an object');
+  if(!Array.isArray(del)||del.some(k=>typeof k!=='string'))throw new Error('terms.del must be an array of strings');
+  const merged={...DEFAULT_TERMS};
+  del.forEach(k=>{delete merged[k];});
+  const next={...merged,...set};
+  const invalid=Object.entries(next).filter(([k,v])=>
+    (k!=='me'&&!/^[FMSDBZHWPCGE]+$/.test(k))||!v||typeof v!=='object'||Array.isArray(v)).map(([k])=>k);
+  if(invalid.length)throw new Error('Invalid relation terms: '+invalid.join(', '));
+  setTerms(next);
+}
 const termsText=obj=>'{\n'+Object.entries(obj).map(([k,v])=>'  '+JSON.stringify(k)+': '+JSON.stringify(v)).join(',\n')+'\n}';
 function pickBySex(text,egoSex){
   if(!/[♂♀]/.test(text))return text;
@@ -902,6 +925,7 @@ if(typeof document!=='undefined'){
   $('sexF').onclick=()=>{P(S.rootId).sex='F';render();};
   const applyJson=text=>{
     try{const sk=importData(JSON.parse(text));
+      termsTa.value=termsText(TERMS);
       $('msg').textContent=sk.length?tr('notPlaced')+sk.join(', '):'';render();}
     catch(err){$('msg').textContent=tr('badJson')+err.message;}
   };
