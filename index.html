@@ -1089,60 +1089,123 @@ if(typeof document!=='undefined'){
   let renderedPos={},renderedOffsets={},renderedSegs=[],renderedTreeSignature=null,renderedVisibleSignature=null;
   const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
   const applyView=()=>view.setAttribute('transform',`translate(${T.x},${T.y}) scale(${T.k})`);
-  const routeAroundNodes=(start,end,excluded,startIds,endIds,extra={})=>{
+  const routeAroundNodes=(start,end,excluded,startIds,endIds,routedLines,group)=>{
     const boxes=Object.entries(renderedPos).map(([id,p])=>{
       const pad=excluded.has(+id)?0:10;
       return {id:+id,left:p.x-W/2-pad,right:p.x+W/2+pad,top:p.y-H/2-pad,bottom:p.y+H/2+pad};
     });
-    const pointBlocked=(point,allowed)=>boxes.some(r=>!allowed.has(r.id)&&
+    // Even the highest-priority line crossing is 1,250x cheaper than entering a node.
+    const LINE_CROSS_PENALTY=100000,NODE_CROSS_PENALTY=1000000000,TURN_PENALTY=GRID/2;
+    const pointBlocked=(point,allowed,includeAllowed=false)=>boxes.some(r=>(includeAllowed||!allowed.has(r.id))&&
       point[0]>r.left&&point[0]<r.right&&point[1]>r.top&&point[1]<r.bottom);
-    const port=(point,ids)=>{
+    const nodeCrossings=(a,b)=>boxes.reduce((n,r)=>{
+      const crosses=a[1]===b[1]
+        ?a[1]>r.top&&a[1]<r.bottom&&Math.max(Math.min(a[0],b[0]),r.left)<Math.min(Math.max(a[0],b[0]),r.right)
+        :a[0]>r.left&&a[0]<r.right&&Math.max(Math.min(a[1],b[1]),r.top)<Math.min(Math.max(a[1],b[1]),r.bottom);
+      return n+(crosses?1:0);
+    },0);
+    const lineCrossings=(a,b)=>routedLines.reduce((n,line)=>{
+      if(line.group===group)return n;
+      const horizontalA=a[1]===b[1],horizontalB=line.a[1]===line.b[1];
+      let crosses;
+      if(horizontalA!==horizontalB){
+        const h=horizontalA?[a,b]:[line.a,line.b],v=horizontalA?[line.a,line.b]:[a,b];
+        const x=v[0][0],y=h[0][1];
+        crosses=x>Math.min(h[0][0],h[1][0])+0.5&&x<Math.max(h[0][0],h[1][0])-0.5&&
+          y>Math.min(v[0][1],v[1][1])+0.5&&y<Math.max(v[0][1],v[1][1])-0.5;
+      }else if(horizontalA){
+        crosses=Math.abs(a[1]-line.a[1])<0.5&&
+          Math.min(Math.max(a[0],b[0]),Math.max(line.a[0],line.b[0]))-
+          Math.max(Math.min(a[0],b[0]),Math.min(line.a[0],line.b[0]))>0.5;
+      }else{
+        crosses=Math.abs(a[0]-line.a[0])<0.5&&
+          Math.min(Math.max(a[1],b[1]),Math.max(line.a[1],line.b[1]))-
+          Math.max(Math.min(a[1],b[1]),Math.min(line.a[1],line.b[1]))>0.5;
+      }
+      return n+(crosses?(line.priority||1):0);
+    },0);
+    const pointCrossings=point=>routedLines.reduce((n,line)=>{
+      if(line.group===group)return n;
+      const crosses=line.a[1]===line.b[1]
+        ?Math.abs(point[1]-line.a[1])<0.5&&point[0]>Math.min(line.a[0],line.b[0])+0.5&&point[0]<Math.max(line.a[0],line.b[0])-0.5
+        :Math.abs(point[0]-line.a[0])<0.5&&point[1]>Math.min(line.a[1],line.b[1])+0.5&&point[1]<Math.max(line.a[1],line.b[1])-0.5;
+      return n+(crosses?(line.priority||1):0);
+    },0);
+    const routePenalty=(points)=>points.slice(1).reduce((sum,p,i)=>
+      sum+nodeCrossings(points[i],p)*NODE_CROSS_PENALTY+lineCrossings(points[i],p)*LINE_CROSS_PENALTY,0)+
+      points.slice(1,-1).reduce((sum,p)=>sum+pointCrossings(p)*LINE_CROSS_PENALTY,0);
+    const routeCost=points=>points.slice(1).reduce((sum,p,i)=>{
+      const a=points[i],length=Math.abs(a[0]-p[0])+Math.abs(a[1]-p[1]);
+      const prev=i?points[i-1]:null,turned=prev&&((prev[0]===a[0])!==(a[0]===p[0]));
+      return sum+length+(turned?TURN_PENALTY:0);
+    },0)+routePenalty(points);
+    const ports=(point,ids)=>{
       const allowed=new Set(ids.map(Number)),candidates=[];
       const insideAnchor=ids.some(id=>{
         const p=renderedPos[id];return p&&point[0]>p.x-W/2&&point[0]<p.x+W/2&&point[1]>p.y-H/2&&point[1]<p.y+H/2;
       });
+      if(!insideAnchor&&!pointBlocked(point,allowed))return [point];
       ids.forEach(id=>{
         const p=renderedPos[id];if(!p)return;
         const left=p.x-W/2,right=p.x+W/2,top=p.y-H/2,bottom=p.y+H/2;
         candidates.push([left,p.y],[right,p.y],[p.x,top],[p.x,bottom]);
       });
-      if(!insideAnchor&&!pointBlocked(point,allowed))return point;
       boxes.forEach(r=>{
         const x=Math.max(r.left,Math.min(point[0],r.right)),y=Math.max(r.top,Math.min(point[1],r.bottom));
         candidates.push([r.left,y],[r.right,y],[x,r.top],[x,r.bottom]);
       });
       candidates.sort((a,b)=>Math.abs(a[0]-point[0])+Math.abs(a[1]-point[1])-Math.abs(b[0]-point[0])-Math.abs(b[1]-point[1]));
-      return candidates.find(candidate=>!pointBlocked(candidate,allowed))||point;
+      const unique=new Map(candidates.map(candidate=>[`${candidate[0]},${candidate[1]}`,candidate]));
+      return [...unique.values()].filter(candidate=>!pointBlocked(candidate,allowed,true)).slice(0,8);
     };
-    start=port(start,startIds);end=port(end,endIds);
-    if(start[0]===end[0]&&start[1]===end[1])return [start];
-    const blocked=(a,b)=>boxes.some(r=>a[1]===b[1]
-      ?a[1]>r.top&&a[1]<r.bottom&&Math.max(Math.min(a[0],b[0]),r.left)<Math.min(Math.max(a[0],b[0]),r.right)
-      :a[0]>r.left&&a[0]<r.right&&Math.max(Math.min(a[1],b[1]),r.top)<Math.min(Math.max(a[1],b[1]),r.bottom));
-    const clear=points=>points.slice(1).every((p,i)=>!blocked(points[i],p));
-    const direct=[start,end];
-    if((start[0]===end[0]||start[1]===end[1])&&clear(direct))return direct;
-    const elbows=[[start,[end[0],start[1]],end],[start,[start[0],end[1]],end]]
-      .filter(clear).sort((a,b)=>Math.abs(a[1][0]-a[0][0])+Math.abs(a[1][1]-a[0][1])-Math.abs(b[1][0]-b[0][0])-Math.abs(b[1][1]-b[0][1]));
-    if(elbows.length)return elbows[0];
-    const minX=Math.min(start[0],end[0],...boxes.map(b=>b.left))-GRID;
-    const maxX=Math.max(start[0],end[0],...boxes.map(b=>b.right))+GRID;
-    const minY=Math.min(start[1],end[1],...boxes.map(b=>b.top))-GRID;
-    const maxY=Math.max(start[1],end[1],...boxes.map(b=>b.bottom))+GRID;
-    const xs=[...new Set([start[0],end[0],minX,maxX,...boxes.flatMap(b=>[b.left,b.right])])].sort((a,b)=>a-b);
-    const ys=[...new Set([start[1],end[1],minY,maxY,...boxes.flatMap(b=>[b.top,b.bottom])])].sort((a,b)=>a-b);
+    const startCandidates=ports(start,startIds),endCandidates=ports(end,endIds);
+    if(!startCandidates.length||!endCandidates.length)throw new Error('Could not find a connector port outside node bounds');
+    let bestSimpleRoute=null,bestSimpleCost=Infinity;
+    startCandidates.forEach(candidateStart=>endCandidates.forEach(candidateEnd=>{
+      if(candidateStart[0]===candidateEnd[0]&&candidateStart[1]===candidateEnd[1]){
+        if(bestSimpleCost>0){bestSimpleRoute=[candidateStart];bestSimpleCost=0;}
+        return;
+      }
+      const direct=candidateStart[0]===candidateEnd[0]||candidateStart[1]===candidateEnd[1]?
+        [[candidateStart,candidateEnd]]:[];
+      const elbows=[[candidateStart,[candidateEnd[0],candidateStart[1]],candidateEnd],
+        [candidateStart,[candidateStart[0],candidateEnd[1]],candidateEnd]];
+      [...direct,...elbows].forEach(route=>{
+        const cost=routeCost(route)+Math.abs(start[0]-candidateStart[0])+Math.abs(start[1]-candidateStart[1])+
+          Math.abs(end[0]-candidateEnd[0])+Math.abs(end[1]-candidateEnd[1]);
+        if(cost<bestSimpleCost){bestSimpleRoute=route;bestSimpleCost=cost;}
+      });
+    }));
+    if(bestSimpleRoute&&routePenalty(bestSimpleRoute)===0)return bestSimpleRoute;
+    const linePoints=routedLines.flatMap(line=>[line.a,line.b]);
+    const portPoints=[...startCandidates,...endCandidates];
+    const minX=Math.min(...portPoints.map(p=>p[0]),...boxes.map(b=>b.left),...linePoints.map(p=>p[0]))-GRID;
+    const maxX=Math.max(...portPoints.map(p=>p[0]),...boxes.map(b=>b.right),...linePoints.map(p=>p[0]))+GRID;
+    const minY=Math.min(...portPoints.map(p=>p[1]),...boxes.map(b=>b.top),...linePoints.map(p=>p[1]))-GRID;
+    const maxY=Math.max(...portPoints.map(p=>p[1]),...boxes.map(b=>b.bottom),...linePoints.map(p=>p[1]))+GRID;
+    const xs=[...new Set([...portPoints.map(p=>p[0]),minX,maxX,...boxes.flatMap(b=>[b.left,b.right]),...linePoints.map(p=>p[0])])].sort((a,b)=>a-b);
+    const ys=[...new Set([...portPoints.map(p=>p[1]),minY,maxY,...boxes.flatMap(b=>[b.top,b.bottom]),...linePoints.map(p=>p[1])])].sort((a,b)=>a-b);
     const nx=xs.length,vertex=(x,y)=>y*nx+x,point=(v)=>[xs[v%nx],ys[Math.floor(v/nx)]];
-    const free=new Uint8Array(nx*ys.length);
-    for(let y=0;y<ys.length;y++)for(let x=0;x<nx;x++)free[vertex(x,y)]=!boxes.some(b=>xs[x]>b.left&&xs[x]<b.right&&ys[y]>b.top&&ys[y]<b.bottom);
-    const edges=Array.from(free,()=>[]);
-    const connect=(a,b,dir)=>{if(free[a]&&free[b]&&!blocked(point(a),point(b))){
-      const length=Math.abs(point(a)[0]-point(b)[0])+Math.abs(point(a)[1]-point(b)[1]);
-      edges[a].push({to:b,dir,length});edges[b].push({to:a,dir,length});
-    }};
+    const edges=Array.from({length:nx*ys.length},()=>[]);
+    const connect=(a,b,dir)=>{
+      const from=point(a),to=point(b),length=Math.abs(from[0]-to[0])+Math.abs(from[1]-to[1]);
+      const penalty=nodeCrossings(from,to)*NODE_CROSS_PENALTY+lineCrossings(from,to)*LINE_CROSS_PENALTY;
+      edges[a].push({to:b,dir,length,penalty});edges[b].push({to:a,dir,length,penalty});
+    };
     for(let y=0;y<ys.length;y++)for(let x=0;x<nx-1;x++)connect(vertex(x,y),vertex(x+1,y),1);
     for(let y=0;y<ys.length-1;y++)for(let x=0;x<nx;x++)connect(vertex(x,y),vertex(x,y+1),2);
-    const startV=vertex(xs.indexOf(start[0]),ys.indexOf(start[1])),endV=vertex(xs.indexOf(end[0]),ys.indexOf(end[1]));
-    const states=free.length*3,dist=new Float64Array(states).fill(Infinity),prev=new Int32Array(states).fill(-1),heap=[];
+    const startVertices=startCandidates.map(candidate=>({
+      vertex:vertex(xs.indexOf(candidate[0]),ys.indexOf(candidate[1])),
+      offset:Math.abs(start[0]-candidate[0])+Math.abs(start[1]-candidate[1])
+    }));
+    const endOffsets=new Map(endCandidates.map(candidate=>[
+      vertex(xs.indexOf(candidate[0]),ys.indexOf(candidate[1])),
+      Math.abs(end[0]-candidate[0])+Math.abs(end[1]-candidate[1])
+    ]));
+    const heuristic=p=>Math.min(...endCandidates.map(candidate=>
+      Math.abs(p[0]-candidate[0])+Math.abs(p[1]-candidate[1])+
+      Math.abs(end[0]-candidate[0])+Math.abs(end[1]-candidate[1])));
+    const states=edges.length*3,dist=new Float64Array(states).fill(Infinity),prev=new Int32Array(states).fill(-1),heap=[];
     const push=(item)=>{
       heap.push(item);let i=heap.length-1;
       while(i){const p=(i-1)>>1;if(heap[p].score<=item.score)break;heap[i]=heap[p];i=p;}
@@ -1154,19 +1217,24 @@ if(typeof document!=='undefined'){
         if(heap[c].score>=last.score)break;heap[i]=heap[c];i=c;}heap[i]=last;}
       return first;
     };
-    const initial=startV*3;dist[initial]=0;
-    push({state:initial,cost:0,score:Math.abs(start[0]-end[0])+Math.abs(start[1]-end[1])});
+    startVertices.forEach(({vertex:startV,offset})=>{
+      const initial=startV*3;
+      if(offset>=dist[initial])return;
+      const p=point(startV);dist[initial]=offset;
+      push({state:initial,cost:offset,score:offset+heuristic(p)});
+    });
     let finish=-1;
     while(heap.length){
       const current=pop();if(current.cost!==dist[current.state])continue;
       const at=Math.floor(current.state/3),dir=current.state%3;
-      if(at===endV){finish=current.state;break;}
+      if(endOffsets.has(at)){finish=current.state;break;}
       edges[at].forEach(edge=>{
-        const state=edge.to*3+edge.dir,cost=current.cost+edge.length+(dir&&dir!==edge.dir?GRID/2:0);
+        const state=edge.to*3+edge.dir,p=point(edge.to);
+        const crossing=endOffsets.has(edge.to)?0:pointCrossings(p)*LINE_CROSS_PENALTY;
+        const cost=current.cost+edge.length+edge.penalty+crossing+(dir&&dir!==edge.dir?TURN_PENALTY:0);
         if(cost>=dist[state])return;
         dist[state]=cost;prev[state]=current.state;
-        const p=point(edge.to),heuristic=Math.abs(p[0]-end[0])+Math.abs(p[1]-end[1]);
-        push({state,cost,score:cost+heuristic});
+        push({state,cost,score:cost+heuristic(p)});
       });
     }
     if(finish<0)throw new Error('Could not route connector around nodes');
@@ -1176,7 +1244,7 @@ if(typeof document!=='undefined'){
     return path.filter((p,i)=>i===0||i===path.length-1||
       !((p[0]===path[i-1][0]&&p[0]===path[i+1][0])||(p[1]===path[i-1][1]&&p[1]===path[i+1][1])));
   };
-  const segmentPath=(s,extra={})=>{
+  const segmentRoute=(s,extra={},routedLines=[])=>{
     const point=(x,y,xIds,yIds)=>{
       let dx=0,dy=0;
       xIds.forEach(id=>{
@@ -1190,17 +1258,34 @@ if(typeof document!=='undefined'){
       return [x+(xIds.length?dx/xIds.length:0),y+(yIds.length?dy/yIds.length:0)];
     };
     const a=point(s.x1,s.y1,s.aIds,s.aYIds),b=point(s.x2,s.y2,s.bIds,s.bYIds);
-    const route=routeAroundNodes(a,b,new Set([...s.aIds,...s.bIds]),s.aIds,s.bIds,extra);
-    return route.map((p,i)=>`${i?'L':'M'}${p[0]},${p[1]}`).join('');
+    return routeAroundNodes(a,b,new Set([...s.aIds,...s.bIds]),s.aIds,s.bIds,routedLines,s.grp);
+  };
+  const routeSegments=(segs,extra={})=>{
+    const routedLines=[];
+    const priority=s=>s.c==='sp'?8:1,paths=Array(segs.length);
+    const order=segs.map((s,i)=>i).sort((a,b)=>priority(segs[b])-priority(segs[a])||a-b);
+    order.forEach(index=>{
+      const s=segs[index],weight=priority(s);
+      const route=segmentRoute(s,extra,routedLines);
+      for(let i=1;i<route.length;i++){
+        if(route[i-1][0]!==route[i][0]||route[i-1][1]!==route[i][1]){
+          routedLines.push({a:route[i-1],b:route[i],group:s.grp,priority:weight});
+        }
+      }
+      paths[index]=route.map((p,i)=>`${i?'L':'M'}${p[0]},${p[1]}`).join('');
+    });
+    return paths;
   };
   const updateSegmentPaths=extra=>{
+    const paths=routeSegments(renderedSegs,extra);
     edgesG.querySelectorAll('[data-segment-index]').forEach(path=>{
-      path.setAttribute('d',segmentPath(renderedSegs[+path.dataset.segmentIndex],extra));
+      path.setAttribute('d',paths[+path.dataset.segmentIndex]);
     });
   };
   const drawEdges=segs=>{
+    const paths=routeSegments(segs);
     edgesG.innerHTML=segs.map((s,i)=>{
-      const d=segmentPath(s),index=`data-segment-index="${i}"`;
+      const d=paths[i],index=`data-segment-index="${i}"`;
       const line=`<path class="${s.c}" ${index}${s.color?` style="stroke:${s.color};stroke-width:2.2"`:''} d="${d}"/>`;
       const hit=s.collapseIds.length?`<path class="edge-hit" ${index} data-collapse-ids="${s.collapseIds.join(',')}" d="${d}"/>`:'';
       return line+hit;
