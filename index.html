@@ -216,7 +216,7 @@
   </div>
 </div>
 <script>
-const W=200,H=74,GAP=26,STEP=W+GAP;
+const W=200,H=74,GAP=26,STEP=W+GAP,MIN_ZOOM=0.01,MAX_ZOOM=2.5;
 let S={people:{},rootId:1,nextId:1,selected:1};
 let prevX={},collapsed=new Set();
 
@@ -337,6 +337,13 @@ function visiblePeople(tree){
     }
   }
   return visible;
+}
+function fitTransform(pos,width,height){
+  const points=Object.values(pos),pad=32;
+  const left=Math.min(...points.map(p=>p.x))-W/2,right=Math.max(...points.map(p=>p.x))+W/2;
+  const top=Math.min(...points.map(p=>p.y))-H/2,bottom=Math.max(...points.map(p=>p.y))+H/2;
+  const k=Math.max(MIN_ZOOM,Math.min(MAX_ZOOM,(width-2*pad)/(right-left),(height-2*pad)/(bottom-top)));
+  return {x:(width-(left+right)*k)/2,y:(height-(top+bottom)*k)/2,k};
 }
 const pathKey=steps=>steps.length?steps.map(s=>s.rel+(s.q!==undefined?'('+s.q+')':'')+(s.i>1?'['+s.i+']':'')).join('.'):'me';
 function exportData(){
@@ -1010,6 +1017,7 @@ if(typeof document!=='undefined'){
     if(keep!==null&&[...coSel.options].some(o=>o.value===keep))coSel.value=keep;
     const data=exportData();
     if(!opts.keepJson)jsonTa.value=JSON.stringify(data,null,2);
+    return pos;
   }
 
   document.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>{
@@ -1029,7 +1037,11 @@ if(typeof document!=='undefined'){
     render();
   };
   $('del').onclick=()=>{removePerson(P(S.selected));S.selected=S.rootId;render();};
-  $('redraw').onclick=()=>{prevX={};render();};
+  $('redraw').onclick=()=>{
+    prevX={};
+    const pos=render(),bounds=svg.getBoundingClientRect();
+    T=fitTransform(pos,bounds.width,bounds.height);applyView();
+  };
   nameIn.oninput=()=>{P(S.selected).name=nameIn.value;render({keepName:true});};
   $('sexM').onclick=()=>{P(S.rootId).sex='M';render();};
   $('sexF').onclick=()=>{P(S.rootId).sex='F';render();};
@@ -1125,7 +1137,7 @@ if(typeof document!=='undefined'){
     ev.preventDefault();
     const r=svg.getBoundingClientRect(),mx=ev.clientX-r.left,my=ev.clientY-r.top;
     const d=Math.max(-60,Math.min(60,ev.deltaY))*(ev.ctrlKey?0.01:0.002);
-    const k=Math.max(0.25,Math.min(2.5,T.k*Math.exp(-d)));
+    const k=Math.max(MIN_ZOOM,Math.min(MAX_ZOOM,T.k*Math.exp(-d)));
     T.x=mx-(mx-T.x)*k/T.k;T.y=my-(my-T.y)*k/T.k;T.k=k;applyView();
   },{passive:false});
 
