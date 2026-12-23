@@ -785,8 +785,8 @@ function colorCrossings(segs){
 
 /* ---------- layout ----------
    1. Every generation is one row.
-   2. Positions inside a row are relaxed so partners sit side by side, parents sit above
-      their children and links are as short as possible, without overlapping.
+   2. Partners in a row stay together, while positions are relaxed so links are short
+      and parents sit above their children, without overlapping.
    3. Links are routed only through the empty band between two rows (each on its own lane),
       or through the gap between two neighbouring partners, so a line never runs over a person. */
 function layout(visible=visiblePeople(computePaths()),tree=computePaths()){
@@ -803,6 +803,20 @@ function layout(visible=visiblePeople(computePaths()),tree=computePaths()){
   }
   const rows={};order.forEach(p=>{(rows[gen[p.id]]=rows[gen[p.id]]||[]).push(p);});
   const keys=Object.keys(rows).map(Number).sort((a,b)=>a-b);
+  const partnerGroups={};
+  keys.forEach(k=>{
+    const row=rows[k],assigned=new Set(),groups=[];
+    row.forEach(p=>{
+      const partners=p.partners.filter(id=>visible.has(id)&&gen[id]===k);
+      if(partners.length!==1||assigned.has(p.id))return;
+      const partner=P(partners[0]),otherPartners=partner.partners.filter(id=>visible.has(id)&&gen[id]===k);
+      if(otherPartners.length===1&&otherPartners[0]===p.id){
+        groups.push([p,partner]);assigned.add(p.id);assigned.add(partner.id);
+      }
+    });
+    row.forEach(p=>{if(!assigned.has(p.id))groups.push([p]);});
+    partnerGroups[k]=groups;
+  });
   const kids={};order.forEach(p=>kids[p.id]=childrenOf(p).filter(c=>visible.has(c.id)));
   const siblingGroups=new Map();
   order.forEach(p=>{
@@ -840,7 +854,13 @@ function layout(visible=visiblePeople(computePaths()),tree=computePaths()){
         if(siblingTarget){sum+=2*(x[siblingTarget.anchor.id]+siblingTarget.offset);w+=2;}
         want[p.id]=w?sum/w:x[p.id];
       }
-      row.sort((a,b)=>want[a.id]-want[b.id]||x[a.id]-x[b.id]);
+      const units=partnerGroups[k].map(members=>({
+        members,
+        want:members.reduce((sum,p)=>sum+want[p.id],0)/members.length,
+        x:members.reduce((sum,p)=>sum+x[p.id],0)/members.length
+      })).sort((a,b)=>a.want-b.want||a.x-b.x||a.members[0].id-b.members[0].id);
+      row.splice(0,row.length,...units.flatMap(unit=>
+        unit.members.sort((a,b)=>want[a.id]-want[b.id]||x[a.id]-x[b.id]||a.id-b.id)));
       const blocks=[];
       row.forEach((p,i)=>{
         let b={sum:want[p.id]-i*STEP,n:1,start:i};
