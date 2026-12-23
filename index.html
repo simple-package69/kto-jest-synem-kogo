@@ -1299,7 +1299,8 @@ if(typeof document!=='undefined'){
         if(cost<bestSimpleCost){bestSimpleRoute=route;bestSimpleCost=cost;bestSimplePortPenalty=candidateStart.penalty+candidateEnd.penalty;}
       });
     }));
-    if(bestSimpleRoute&&bestSimplePortPenalty===0&&routePenalty(bestSimpleRoute)===0)return bestSimpleRoute;
+    if(bestSimpleRoute&&bestSimplePortPenalty===0&&
+      !bestSimpleRoute.slice(1).some((p,i)=>nodeCrossings(bestSimpleRoute[i],p)))return bestSimpleRoute;
     const linePoints=routedLines.flatMap(line=>[line.a,line.b]);
     const startOptions=startCandidates.map(port=>{
       const point=outward(port.point,port.side,stubLength(port.side,true));
@@ -1557,6 +1558,18 @@ if(typeof document!=='undefined'){
       return line+hit;
     }).join('');
   };
+  let dragRouteTimer=null;
+  const scheduleSegmentPaths=()=>{
+    if(dragRouteTimer!==null)clearTimeout(dragRouteTimer);
+    dragRouteTimer=setTimeout(()=>{
+      dragRouteTimer=null;
+      if(drag?.moved&&drag.kind==='nodes')updateSegmentPaths(drag.offsets);
+    },80);
+  };
+  const flushSegmentPaths=extra=>{
+    if(dragRouteTimer!==null){clearTimeout(dragRouteTimer);dragRouteTimer=null;}
+    updateSegmentPaths(extra);
+  };
   function render(opts={}){
     if(!P(S.selected))S.selected=S.rootId;
     const tree=computePaths(),visible=visiblePeople(tree),paths=tree.paths,root=P(S.rootId);
@@ -1578,7 +1591,7 @@ if(typeof document!=='undefined'){
       renderedPos=pos;renderedSegs=segs;
       renderedTreeSignature=graphSignature;renderedVisibleSignature=visibleSignature;
     }
-    drawEdges(segs);
+    if(!preserveConnections)drawEdges(segs);
     const cut=t=>t.length>30?t.slice(0,29)+'…':t;
     nodesG.innerHTML=all().filter(p=>visible.has(p.id)).map(p=>{
       const c=pos[p.id],nm=p.name.length>22?p.name.slice(0,21)+'…':p.name,t=termFor(paths[p.id],root.sex);
@@ -1757,7 +1770,7 @@ if(typeof document!=='undefined'){
         drag.offsets[id]={x,y};renderedPos[id]=current;
         nodesG.querySelector(`[data-id="${id}"]`).setAttribute('transform',`translate(${current.x},${current.y})`);
       });
-      updateSegmentPaths(drag.offsets);
+      scheduleSegmentPaths();
     }else{
       if(Math.abs(dx)+Math.abs(dy)>4){drag.moved=true;svg.classList.add('drag');}
       if(drag.moved){T.x=drag.tx+dx;T.y=drag.ty+dy;applyView();}
@@ -1765,6 +1778,7 @@ if(typeof document!=='undefined'){
   });
   const finishDrag=ev=>{
     if(drag&&drag.moved&&drag.kind==='nodes'){
+      flushSegmentPaths(drag.offsets);
       drag.moveIds.forEach(id=>{
         const saved=manualOffsets[id]||{x:0,y:0},delta=drag.offsets[id];
         manualOffsets[id]={x:saved.x+delta.x,y:saved.y+delta.y};
