@@ -78,6 +78,7 @@
   .node.F .name,.node.F .kin{fill:var(--fink)} .node.F .kin.old{fill:var(--fkin)}
   #edges path{fill:none;stroke:var(--line);stroke-width:1.6;stroke-linecap:round}
   #edges path.sp{stroke-dasharray:5 4}
+  #edges path[data-collapse-ids]{cursor:pointer}
   #ctx{position:fixed;z-index:10;width:270px;padding:14px;background:var(--panel);color:var(--ink);border:1px solid var(--border);border-radius:12px;box-shadow:0 12px 32px rgba(0,0,0,.35)}
   #ctx[hidden]{display:none}
   #ctx .hint{margin:8px 0 10px}
@@ -141,6 +142,10 @@
       <div class="term" id="selTerm"></div>
       <div class="en" id="selEn"></div>
       <div class="path" id="selPath"></div>
+      <div class="row"><button id="branchToggle" type="button" aria-expanded="true" hidden></button></div>
+      <p class="hint" data-i18n="branchHint">Kliknij krawędź gałęzi, aby ją zwinąć. Zwinięte gałęzie rozwiniesz z listy poniżej.</p>
+      <p class="hint" id="collapsedHeading" data-i18n="collapsedBranches" hidden>Zwinięte gałęzie</p>
+      <div id="collapsedBranches" class="row" hidden></div>
     </div>
     <div>
       <h2 data-i18n="name">Imię</h2>
@@ -209,11 +214,11 @@
 <script>
 const W=200,H=74,GAP=26,STEP=W+GAP;
 let S={people:{},rootId:1,nextId:1,selected:1};
-let prevX={};
+let prevX={},collapsed=new Set();
 
 /* ---------- data: each person has up to two parents (any sex) and any number of partners ---------- */
 function newPerson(sex){const p={id:S.nextId++,name:'',sex,parents:[],partners:[]};S.people[p.id]=p;return p;}
-function reset(sex){S.people={};S.nextId=1;prevX={};const r=newPerson(sex||'M');S.rootId=r.id;S.selected=r.id;return r;}
+function reset(sex){S.people={};S.nextId=1;prevX={};collapsed.clear();const r=newPerson(sex||'M');S.rootId=r.id;S.selected=r.id;return r;}
 const P=id=>S.people[id];
 const all=()=>Object.values(S.people);
 const byId=l=>l.slice().sort((a,b)=>a.id-b.id);
@@ -246,6 +251,7 @@ function addPartner(p,sex,adopt){
 }
 function removePerson(p){
   if(p.id===S.rootId)return;
+  collapsed.delete(p.id);
   all().forEach(o=>{o.parents=o.parents.filter(i=>i!==p.id);o.partners=o.partners.filter(i=>i!==p.id);});
   delete S.people[p.id];
   const seen=new Set([S.rootId]),q=[S.rootId];
@@ -294,13 +300,14 @@ function createRel(p,rel,q){
 }
 /* breadth-first walk from the starting person; gives every person their shortest relation path */
 function computePaths(){
-  const rank={[S.rootId]:0},paths={[S.rootId]:[]},order=[S.rootId];
+  const rank={[S.rootId]:0},paths={[S.rootId]:[]},order=[S.rootId],children={},parentOf={};
   const ranked=l=>l.slice().sort((a,b)=>((rank[a.id]??1e9)-(rank[b.id]??1e9))||a.id-b.id);
   for(let n=0;n<order.length;n++){
     const p=P(order[n]);
     const emit=(list,rel,q)=>ranked(list).forEach((r,i)=>{
       if(rank[r.id]!==undefined)return;
-      rank[r.id]=order.length;paths[r.id]=[...paths[p.id],{rel,i:i+1,q}];order.push(r.id);});
+      rank[r.id]=order.length;paths[r.id]=[...paths[p.id],{rel,i:i+1,q}];parentOf[r.id]=p.id;
+      (children[p.id]||(children[p.id]=[])).push(r.id);order.push(r.id);});
     const par=p.parents.map(P),prt=p.partners.map(P),sib=fullSiblings(p);
     emit(par.filter(isM),'father');emit(par.filter(isF),'mother');
     emit(prt.filter(isM),'husband');emit(prt.filter(isF),'wife');
@@ -313,7 +320,19 @@ function computePaths(){
       emit(kids.filter(c=>isF(c)&&qOf(c)===q),'daughter',tag);
     });
   }
-  return {paths,order};
+  return {paths,order,children,parentOf};
+}
+function visiblePeople(tree){
+  const visible=new Set([S.rootId]),queue=[S.rootId];
+  for(let i=0;i<queue.length;i++){
+    const id=queue[i];
+    if(collapsed.has(id))continue;
+    for(const child of tree.children[id]||[]){
+      if(collapsed.has(child))continue;
+      visible.add(child);queue.push(child);
+    }
+  }
+  return visible;
 }
 const pathKey=steps=>steps.length?steps.map(s=>s.rel+(s.q!==undefined?'('+s.q+')':'')+(s.i>1?'['+s.i+']':'')).join('.'):'me';
 function exportData(){
@@ -755,32 +774,33 @@ function colorCrossings(segs){
       their children and links are as short as possible, without overlapping.
    3. Links are routed only through the empty band between two rows (each on its own lane),
       or through the gap between two neighbouring partners, so a line never runs over a person. */
-function layout(){
+function layout(visible=visiblePeople(computePaths()),tree=computePaths()){
   const gen={[S.rootId]:0},q=[S.rootId],order=[],x={};
   x[S.rootId]=prevX[S.rootId]||0;
   while(q.length){
     const p=P(q.shift());order.push(p);let side=0;
-    const visit=(id,g,dx)=>{if(gen[id]===undefined){gen[id]=g;q.push(id);
+    const visit=(id,g,dx)=>{if(visible.has(id)&&gen[id]===undefined){gen[id]=g;q.push(id);
       x[id]=prevX[id]!==undefined?prevX[id]:x[p.id]+dx+order.length*0.001;}};
-    p.partners.forEach(id=>{visit(id,gen[p.id],(side++%2?-1:1)*0.5);});
+    p.partners.filter(id=>visible.has(id)).forEach(id=>{visit(id,gen[p.id],(side++%2?-1:1)*0.5);});
     p.parents.forEach((id,i)=>visit(id,gen[p.id]-1,i?0.3:-0.3));
-    childrenOf(p).forEach((c,i)=>visit(c.id,gen[p.id]+1,i*0.01));
+    childrenOf(p).filter(c=>visible.has(c.id)).forEach((c,i)=>visit(c.id,gen[p.id]+1,i*0.01));
   }
   const rows={};order.forEach(p=>{(rows[gen[p.id]]=rows[gen[p.id]]||[]).push(p);});
   const keys=Object.keys(rows).map(Number).sort((a,b)=>a-b);
-  const kids={};order.forEach(p=>kids[p.id]=childrenOf(p));
+  const kids={};order.forEach(p=>kids[p.id]=childrenOf(p).filter(c=>visible.has(c.id)));
   for(let it=0;it<140;it++){
     for(const k of (it%2?[...keys].reverse():keys)){
       const row=rows[k],want={};
       for(const p of row){
         let sum=0,w=0;
-        if(p.parents.length===2){sum+=x[p.parents[0]]+x[p.parents[1]];w+=2;}
-        else if(p.parents.length===1){sum+=x[p.parents[0]];w+=1;}
+        const parents=p.parents.filter(id=>visible.has(id));
+        if(parents.length===2){sum+=x[parents[0]]+x[parents[1]];w+=2;}
+        else if(parents.length===1){sum+=x[parents[0]];w+=1;}
         for(const c of kids[p.id]){
-          const o=c.parents.find(id=>id!==p.id);
+          const o=c.parents.find(id=>id!==p.id&&visible.has(id));
           sum+=x[c.id]+(o?(x[p.id]<=x[o]?-STEP/2:STEP/2):0);w+=1;
         }
-        for(const s of p.partners){sum+=2*(x[s]+(x[p.id]<=x[s]?-STEP:STEP));w+=2;}
+        for(const s of p.partners.filter(id=>visible.has(id))){sum+=2*(x[s]+(x[p.id]<=x[s]?-STEP:STEP));w+=2;}
         want[p.id]=w?sum/w:x[p.id];
       }
       row.sort((a,b)=>want[a.id]-want[b.id]||x[a.id]-x[b.id]);
@@ -801,25 +821,35 @@ function layout(){
   const between=(a,b)=>{const lo=Math.min(X(a),X(b)),hi=Math.max(X(a),X(b));
     return rows[gen[a.id]].some(n=>X(n)>lo+1&&X(n)<hi-1);};
   const unions=[];
-  order.forEach(a=>a.partners.forEach(bid=>{if(a.id<bid){const b=P(bid),lr=X(a)<=X(b)?[a,b]:[b,a];
+  order.forEach(a=>a.partners.filter(id=>visible.has(id)).forEach(bid=>{if(a.id<bid){const b=P(bid),lr=X(a)<=X(b)?[a,b]:[b,a];
     unions.push({l:lr[0],r:lr[1],g:gen[a.id],adj:!between(a,b)});}}));
   const fam={};
   order.forEach(c=>{if(!c.parents.length)return;
-    const k=c.parents.slice().sort((m,n)=>m-n).join('-');
-    (fam[k]=fam[k]||{parents:c.parents.map(P),kids:[]}).kids.push(c);});
+    const parents=c.parents.filter(id=>visible.has(id));
+    if(!parents.length)return;
+    const k=parents.slice().sort((m,n)=>m-n).join('-');
+    (fam[k]=fam[k]||{parents:parents.map(P),kids:[]}).kids.push(c);});
   const lanes=items=>{items.sort((a,b)=>a.lo-b.lo);const ends=[];
     items.forEach(it=>{let k=ends.findIndex(e=>e<it.lo-8);if(k<0){k=ends.length;ends.push(0);}ends[k]=it.hi;it.lane=k;});
     return ends.length;};
   const y={},segs=[];let cy=0;
-  const seg=(x1,y1,x2,y2,grp,c)=>segs.push({x1,y1,x2,y2,grp,c:c||'',color:''});
+  const seg=(x1,y1,x2,y2,grp,c,collapseIds=[])=>segs.push({x1,y1,x2,y2,grp,c:c||'',color:'',collapseIds});
+  const branchIdsForChild=(f,c)=>{
+    const ancestors=f.parents.filter(p=>tree.parentOf[p.id]===c.id).map(p=>p.id);
+    return ancestors.length?ancestors:[c.id];
+  };
   unions.forEach((u,i)=>{u.grp='u'+i;});
   for(const g of keys){
     y[g]=cy;const bottom=cy+H/2;
     const br=unions.filter(u=>u.g===g&&!u.adj).map(u=>({u,lo:X(u.l)+W/4,hi:X(u.r)-W/4}));
     const nBr=lanes(br);
     br.forEach(b=>{const by=bottom+14+b.lane*10;b.u.by=by;b.u.jx=(b.lo+b.hi)/2;
-      seg(b.lo,bottom,b.lo,by,b.u.grp,'sp');seg(b.lo,by,b.hi,by,b.u.grp,'sp');seg(b.hi,by,b.hi,bottom,b.u.grp,'sp');});
-    unions.filter(u=>u.g===g&&u.adj).forEach(u=>seg(X(u.l)+W/2,cy,X(u.r)-W/2,cy,u.grp,'sp'));
+      const ids=tree.parentOf[b.u.l.id]===b.u.r.id?[b.u.l.id]:tree.parentOf[b.u.r.id]===b.u.l.id?[b.u.r.id]:[];
+      seg(b.lo,bottom,b.lo,by,b.u.grp,'sp',ids);seg(b.lo,by,b.hi,by,b.u.grp,'sp',ids);seg(b.hi,by,b.hi,bottom,b.u.grp,'sp',ids);});
+    unions.filter(u=>u.g===g&&u.adj).forEach(u=>{
+      const ids=tree.parentOf[u.l.id]===u.r.id?[u.l.id]:tree.parentOf[u.r.id]===u.l.id?[u.r.id]:[];
+      seg(X(u.l)+W/2,cy,X(u.r)-W/2,cy,u.grp,'sp',ids);
+    });
     const fams=Object.values(fam).filter(f=>gen[f.parents[0].id]===g).map(f=>{
       let jx=X(f.parents[0]),jy=bottom,grp='f'+f.parents.map(q=>q.id).join('-');
       if(f.parents.length===2){
@@ -832,8 +862,10 @@ function layout(){
     });
     const nBar=lanes(fams),base=bottom+14+nBr*10+(nBr?8:0),top=base+Math.max(nBar,1)*10+16;
     fams.forEach(F=>{const by=base+F.lane*10;
-      seg(F.jx,F.jy,F.jx,by,F.grp);seg(F.lo,by,F.hi,by,F.grp);
-      F.f.kids.forEach(c=>seg(X(c),by,X(c),top,F.grp));});
+      const parentTargets=F.f.parents.filter(p=>F.f.kids.some(c=>tree.parentOf[p.id]===c.id)).map(p=>p.id);
+      const targets=parentTargets.length?parentTargets:[...new Set(F.f.kids.flatMap(c=>branchIdsForChild(F.f,c)))];
+      seg(F.jx,F.jy,F.jx,by,F.grp,'',targets);seg(F.lo,by,F.hi,by,F.grp,'',targets);
+      F.f.kids.forEach(c=>seg(X(c),by,X(c),top,F.grp,'',branchIdsForChild(F.f,c)));});
     cy=top+H/2;
   }
   const dy=y[0],pos={};
@@ -860,6 +892,11 @@ if(typeof document!=='undefined'){
   I18N.en.privacyHint='The tree stays in this tab and is not sent or saved automatically. Save a copy with “Export JSON”.';
   I18N.pl.panelCollapse='Zwiń panel';I18N.en.panelCollapse='Collapse panel';
   I18N.pl.panelExpand='Pokaż panel';I18N.en.panelExpand='Show panel';
+  I18N.pl.collapseBranch='Zwiń gałąź';I18N.en.collapseBranch='Collapse branch';
+  I18N.pl.expandBranch='Rozwiń gałąź';I18N.en.expandBranch='Expand branch';
+  I18N.pl.branchHint='Kliknij krawędź gałęzi, aby ją zwinąć. Zwinięte gałęzie rozwiniesz z listy poniżej.';
+  I18N.en.branchHint='Click a branch edge to collapse it. Expand collapsed branches from the list below.';
+  I18N.pl.collapsedBranches='Zwinięte gałęzie';I18N.en.collapsedBranches='Collapsed branches';
   let lang='pl';
   const tr=k=>I18N[lang][k]||I18N.en[k]||k;
   const updatePanelToggle=()=>{
@@ -882,10 +919,13 @@ if(typeof document!=='undefined'){
   const applyView=()=>view.setAttribute('transform',`translate(${T.x},${T.y}) scale(${T.k})`);
   function render(opts={}){
     if(!P(S.selected))S.selected=S.rootId;
-    const {pos,segs}=layout(),{paths}=computePaths(),root=P(S.rootId);
+    const tree=computePaths(),visible=visiblePeople(tree);
+    while(!visible.has(S.selected)&&tree.parentOf[S.selected]!==undefined)S.selected=tree.parentOf[S.selected];
+    if(!visible.has(S.selected))S.selected=S.rootId;
+    const {pos,segs}=layout(visible),{paths}=tree,root=P(S.rootId);
     const cut=t=>t.length>30?t.slice(0,29)+'…':t;
-    edgesG.innerHTML=segs.map(s=>`<path class="${s.c}"${s.color?` style="stroke:${s.color};stroke-width:2.2"`:''} d="M${s.x1},${s.y1}L${s.x2},${s.y2}"/>`).join('');
-    nodesG.innerHTML=all().map(p=>{
+    edgesG.innerHTML=segs.map(s=>`<path class="${s.c}"${s.collapseIds.length?` data-collapse-ids="${s.collapseIds.join(',')}"`:''}${s.color?` style="stroke:${s.color};stroke-width:2.2"`:''} d="M${s.x1},${s.y1}L${s.x2},${s.y2}"/>`).join('');
+    nodesG.innerHTML=all().filter(p=>visible.has(p.id)).map(p=>{
       const c=pos[p.id],nm=p.name.length>22?p.name.slice(0,21)+'…':p.name,t=termFor(paths[p.id],root.sex);
       return `<g class="node ${p.sex}${p.id===S.selected?' sel':''}" data-id="${p.id}" transform="translate(${c.x},${c.y})">
         <rect x="${-W/2}" y="${-H/2}" width="${W}" height="${H}" rx="12"/>
@@ -896,6 +936,24 @@ if(typeof document!=='undefined'){
     const sel=P(S.selected),st=termFor(paths[sel.id],root.sex);
     $('selTerm').textContent=st.old;$('selEn').textContent=showEn?st.en:'';
     $('selPath').textContent=tr('nameKey')+pathKey(paths[sel.id])+'  ·  '+tr('termCode')+st.code+(st.key||st.code==='me'?'':tr('noTerm'));
+    const branchToggle=$('branchToggle');
+    branchToggle.hidden=sel.id===S.rootId;
+    branchToggle.textContent=tr('collapseBranch');
+    branchToggle.setAttribute('aria-expanded','true');
+    const collapsedHeading=$('collapsedHeading'),collapsedList=$('collapsedBranches');
+    const collapsedIds=[...collapsed].filter(id=>P(id)&&tree.paths[id]);
+    collapsedHeading.hidden=!collapsedIds.length;collapsedList.hidden=!collapsedIds.length;
+    collapsedList.replaceChildren();
+    collapsedIds.forEach(id=>{
+      const item=document.createElement('button'),term=termFor(tree.paths[id],root.sex),person=P(id);
+      item.type='button';item.textContent=tr('expandBranch')+': '+(person.name?person.name+' ('+term.old+')':term.old);
+      item.onclick=()=>{
+        let ancestor=id;
+        while(ancestor!==undefined){collapsed.delete(ancestor);ancestor=tree.parentOf[ancestor];}
+        S.selected=id;render();
+      };
+      collapsedList.appendChild(item);
+    });
     if(!opts.keepName)nameIn.value=sel.name;
     const isRoot=sel.id===S.rootId;
     $('sexBox').style.display=isRoot?'':'none';
@@ -904,7 +962,7 @@ if(typeof document!=='undefined'){
     document.querySelector('[data-add=mother]').disabled=sel.parents.length>=2;
     $('del').disabled=isRoot;
     const keep=coFor===sel.id?coSel.value:null;coFor=sel.id;
-    coSel.innerHTML=sel.partners.map(id=>{const t=termFor(paths[id],root.sex);
+    coSel.innerHTML=sel.partners.filter(id=>visible.has(id)).map(id=>{const t=termFor(paths[id],root.sex);
       return `<option value="${id}">${esc(P(id).name?P(id).name+' ('+t.old+')':t.old)}</option>`;}).join('')+'<option value="">'+esc(tr('nobody'))+'</option>';
     if(keep!==null&&[...coSel.options].some(o=>o.value===keep))coSel.value=keep;
     const data=exportData();
@@ -913,12 +971,20 @@ if(typeof document!=='undefined'){
 
   document.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>{
     const p=P(S.selected),k=b.dataset.add;let n;
+    collapsed.delete(p.id);
     if(k==='father'||k==='mother')n=addParent(p,k==='father'?'M':'F');
     else if(k==='brother'||k==='sister')n=addSibling(p,k==='brother'?'M':'F');
     else if(k==='husband'||k==='wife')n=addPartner(p,k==='husband'?'M':'F',true);
     else n=addChild(p,k==='son'?'M':'F',coSel.value?P(+coSel.value):null);
     if(n){S.selected=n.id;render();nameIn.focus();}
   });
+  $('branchToggle').onclick=()=>{
+    const id=S.selected,tree=computePaths();
+    if(id===S.rootId)return;
+    collapsed.add(id);
+    S.selected=tree.parentOf[id]??S.rootId;
+    render();
+  };
   $('del').onclick=()=>{removePerson(P(S.selected));S.selected=S.rootId;render();};
   nameIn.oninput=()=>{P(S.selected).name=nameIn.value;render({keepName:true});};
   $('sexM').onclick=()=>{P(S.rootId).sex='M';render();};
@@ -997,7 +1063,18 @@ if(typeof document!=='undefined'){
     if(drag.moved){T.x=drag.tx+dx;T.y=drag.ty+dy;applyView();}
   });
   svg.addEventListener('pointerup',()=>{
-    if(drag&&!drag.moved){const g=drag.target.closest&&drag.target.closest('.node');if(g){S.selected=+g.dataset.id;render();}}
+    if(drag&&!drag.moved){
+      const edge=drag.target.closest&&drag.target.closest('[data-collapse-ids]');
+      if(edge){
+        const tree=computePaths(),ids=edge.dataset.collapseIds.split(',').map(Number);
+        ids.forEach(id=>collapsed.add(id));
+        if(ids.includes(S.selected))S.selected=tree.parentOf[S.selected]??S.rootId;
+        render();
+      }else{
+        const g=drag.target.closest&&drag.target.closest('.node');
+        if(g){S.selected=+g.dataset.id;render();}
+      }
+    }
     drag=null;svg.classList.remove('drag');
   });
   svg.addEventListener('wheel',ev=>{
