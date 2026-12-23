@@ -1,1 +1,35 @@
-# kto-jest-synem-kogo
+# Kto jest synem kogo?
+
+Prosta aplikacja webowa do tworzenia i przeglądania drzewa rodzinnego. Możesz dodawać krewnych, wpisywać ich imiona, zmieniać nazwy relacji i drukować drzewo.
+
+## Uruchomienie
+
+Otwórz `index.html` w nowoczesnej przeglądarce. Aplikacja nie wymaga instalacji ani dodatkowego serwera.
+
+## Obsługa
+
+- Wybierz osobę i dodaj jej krewnego przyciskami w panelu.
+- Wpisz imię wybranej osoby. Płeć osoby początkowej można zmienić w panelu.
+- Użyj opcji „Wypełnij drzewo”, aby dodać puste osoby dla relacji do wybranego stopnia.
+- Przesuwaj drzewo przeciąganiem, powiększaj je kółkiem myszy. Przycisk przy panelu pozwala go zwinąć lub rozwinąć.
+- W sekcji „Dane drzewa (JSON)” wklej JSON i wybierz „Zastosuj JSON” albo zaimportuj plik. „Eksportuj JSON” pobiera plik z aktualnym drzewem.
+- „Drukuj na A4” otwiera okno drukowania.
+
+JSON opisuje płeć osoby początkowej i imiona według ścieżek relacji, na przykład:
+
+```json
+{
+  "sex": "female",
+  "names": {
+    "me": "Anna",
+    "mother": "Maria",
+    "mother.sister": "Ewa"
+  }
+}
+```
+
+W ścieżkach można używać relacji `father`, `mother`, `brother`, `sister`, `husband`, `wife`, `son` i `daughter`. Dodatkowe osoby oznacza się np. `brother[2]`; `son(2)` oznacza syna z drugim partnerem, a `son(0)` — syna bez drugiego rodzica.
+
+## Prywatność danych
+
+Drzewo pozostaje w pamięci otwartej karty — aplikacja nie zapisuje go automatycznie w przeglądarce ani nie wysyła do serwera. Po zamknięciu lub odświeżeniu karty niezapisane zmiany zostaną utracone. Zachowaj je przez eksport do pliku JSON. Plik może zawierać dane osobowe; przechowuj go i udostępniaj ostrożnie.

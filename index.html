@@ -39,6 +39,9 @@
     background-image:var(--pattern);background-size:var(--psize);background-position:var(--ppos)}
   #canvas.drag{cursor:grabbing}
   #panel{width:340px;flex:none;background:var(--panel);border-left:1px solid var(--border);padding:18px;overflow:auto;display:flex;flex-direction:column;gap:14px}
+  #panelToggle{position:fixed;z-index:5;top:10px;right:350px;width:36px;height:40px;padding:4px;font-size:22px;line-height:1}
+  #app.panel-collapsed #panel{display:none}
+  #app.panel-collapsed #panelToggle{right:10px}
   h1{font-family:Georgia,serif;font-size:22px;margin:0}
   #panel>h1::after{content:var(--deco)}
   h2{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 6px}
@@ -82,19 +85,27 @@
   @media print{
     html,body{height:auto}
     body{display:block;background:#fff}
-    #panel,#ctx{display:none!important}
+    #panel,#panelToggle,#ctx{display:none!important}
     #app{display:block}
     #canvas{display:block;width:281mm;height:178mm;background:none}
     #foot{border:0;background:none;padding:2mm 0 0;font-size:9pt;color:#000}
     #foot a{color:#000}
     .node.sel rect{stroke-width:1.5;filter:none}
   }
-  @media (max-width:760px){#app{flex-direction:column}#panel{width:100%;height:50%;border-left:0;border-top:1px solid var(--border)}#canvas{height:50%}}
+  @media (max-width:760px){
+    #app{flex-direction:column}
+    #panel{width:100%;height:50%;border-left:0;border-top:1px solid var(--border)}
+    #canvas{height:50%}
+    #panelToggle{top:50%;right:10px;transform:translateY(-50%)}
+    #app.panel-collapsed #panelToggle{top:10px;transform:none}
+    #app.panel-collapsed #canvas{height:100%}
+  }
 </style>
 </head>
 <body>
 <div id="app">
   <svg id="canvas"><g id="view"><g id="edges"></g><g id="nodes"></g></g></svg>
+  <button id="panelToggle" type="button" aria-controls="panel" aria-expanded="true">›</button>
   <aside id="panel">
     <h1 data-i18n="title">Kto jest synem kogo?</h1>
     <div>
@@ -812,6 +823,7 @@ function layout(){
 /* ---------- UI ---------- */
 if(typeof document!=='undefined'){
   const $=id=>document.getElementById(id);
+  const app=$('app'),panelToggle=$('panelToggle');
   const svg=$('canvas'),view=$('view'),edgesG=$('edges'),nodesG=$('nodes'),nameIn=$('name'),jsonTa=$('json'),coSel=$('coParent');
   for(const key of ['family-tree-v2','family-tree-term-edits-v1','family-tree-prefs-v1']){
     try{localStorage.removeItem(key);}catch(_){}
@@ -823,13 +835,23 @@ if(typeof document!=='undefined'){
   I18N.pl.exportJson='Eksportuj JSON';I18N.en.exportJson='Export JSON';
   I18N.pl.privacyHint='Drzewo jest przechowywane tylko w tej karcie i nie jest wysyłane ani zapisywane automatycznie. Zachowaj kopię przyciskiem „Eksportuj JSON”.';
   I18N.en.privacyHint='The tree stays in this tab and is not sent or saved automatically. Save a copy with “Export JSON”.';
+  I18N.pl.panelCollapse='Zwiń panel';I18N.en.panelCollapse='Collapse panel';
+  I18N.pl.panelExpand='Pokaż panel';I18N.en.panelExpand='Show panel';
   let lang='pl';
   const tr=k=>I18N[lang][k]||I18N.en[k]||k;
+  const updatePanelToggle=()=>{
+    const expanded=panelToggle.getAttribute('aria-expanded')==='true';
+    const label=tr(expanded?'panelCollapse':'panelExpand');
+    panelToggle.textContent=expanded?'›':'‹';
+    panelToggle.setAttribute('aria-label',label);
+    panelToggle.title=label;
+  };
   function applyLang(){
     document.documentElement.lang=lang;document.title=tr('title');
     document.querySelectorAll('[data-i18n]').forEach(e=>{e.textContent=tr(e.dataset.i18n);});
     document.querySelectorAll('[data-i18n-html]').forEach(e=>{e.innerHTML=tr(e.dataset.i18nHtml);});
     document.querySelectorAll('[data-i18n-ph]').forEach(e=>{e.placeholder=tr(e.dataset.i18nPh);});
+    updatePanelToggle();
     ['fmsg','msg','tmsg'].forEach(id=>{$(id).textContent='';});
   }
   let T={x:0,y:0,k:1},coFor=null,showEn=true;
@@ -974,6 +996,17 @@ if(typeof document!=='undefined'){
     render();};
 
   applyLang();
+  panelToggle.onclick=()=>{
+    const before=svg.getBoundingClientRect();
+    const collapsed=app.classList.toggle('panel-collapsed');
+    panelToggle.setAttribute('aria-expanded',String(!collapsed));
+    updatePanelToggle();
+    requestAnimationFrame(()=>{
+      const after=svg.getBoundingClientRect();
+      T.x+=(after.width-before.width)/2;T.y+=(after.height-before.height)/2;
+      applyView();
+    });
+  };
   $('uiEn').onchange=()=>{lang=$('uiEn').checked?'en':'pl';applyLang();render();};
   document.body.dataset.theme=$('theme').value;
   $('theme').onchange=()=>{document.body.dataset.theme=$('theme').value;};
