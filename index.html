@@ -841,13 +841,12 @@ function layout(visible=visiblePeople(computePaths()),tree=computePaths()){
     if(!group){group=[];siblingGroups.set(key,group);}
     group.push(p);
   });
-  const siblingBridges=[];
+  const siblingRoutes=[];
   siblingGroups.forEach((members,key)=>{
     if(members.length<2)return;
     const anchor=members[0];
-    members.slice(1).forEach(s=>{
-      if(gen[s.id]===gen[anchor.id])siblingBridges.push({a:anchor,b:s,g:gen[anchor.id],group:'s'+key});
-    });
+    const sameGeneration=members.filter(s=>gen[s.id]===gen[anchor.id]);
+    if(sameGeneration.length>1)siblingRoutes.push({members:sameGeneration,anchor,g:gen[anchor.id],group:'s'+key});
   });
   const y={},segs=[];let cy=0;
   const seg=(x1,y1,x2,y2,grp,c,collapseIds=[])=>segs.push({x1,y1,x2,y2,grp,c:c||'',color:'',collapseIds});
@@ -883,13 +882,16 @@ function layout(visible=visiblePeople(computePaths()),tree=computePaths()){
       const targets=parentTargets.length?parentTargets:[...new Set(F.f.kids.flatMap(c=>branchIdsForChild(F.f,c)))];
       seg(F.jx,F.jy,F.jx,by,F.grp,'',targets);seg(F.lo,by,F.hi,by,F.grp,'',targets);
       F.f.kids.forEach(c=>seg(X(c),by,X(c),top,F.grp,'',branchIdsForChild(F.f,c)));});
-    const sib=siblingBridges.filter(b=>b.g===g).map(b=>({...b,lo:Math.min(X(b.a),X(b.b)),hi:Math.max(X(b.a),X(b.b))}));
+    const sib=siblingRoutes.filter(b=>b.g===g).map(b=>({...b,lo:Math.min(...b.members.map(X)),hi:Math.max(...b.members.map(X))}));
     lanes(sib);
     sib.forEach(b=>{
       const by=cy-H/2-14-b.lane*10;
-      seg(X(b.a),cy-H/2,X(b.a),by,b.group,'',[b.b.id]);
-      seg(X(b.a),by,X(b.b),by,b.group,'',[b.b.id]);
-      seg(X(b.b),by,X(b.b),cy-H/2,b.group,'',[b.b.id]);
+      const members=b.members.slice().sort((a,c)=>X(a)-X(c)),anchorIndex=members.indexOf(b.anchor);
+      members.forEach(p=>seg(X(p),cy-H/2,X(p),by,b.group,'',p===b.anchor?members.filter(m=>m!==p).map(m=>m.id):[p.id]));
+      for(let i=0;i<members.length-1;i++){
+        const target=i<anchorIndex?members[i]:members[i+1];
+        seg(X(members[i]),by,X(members[i+1]),by,b.group,'',[target.id]);
+      }
     });
     cy=top+H/2;
   }
