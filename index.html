@@ -1101,18 +1101,70 @@ if(typeof document!=='undefined'){
   const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
   const applyView=()=>view.setAttribute('transform',`translate(${T.x},${T.y}) scale(${T.k})`);
   const routeAroundNodes=(start,end,excluded,startIds,endIds,routedLines,group,startSide,endSide)=>{
+    const NODE_CLEARANCE=16;
     const boxes=Object.entries(renderedPos).map(([id,p])=>{
-      const pad=excluded.has(+id)?0:10;
+      const pad=excluded.has(+id)?0:NODE_CLEARANCE;
       return {id:+id,left:p.x-W/2-pad,right:p.x+W/2+pad,top:p.y-H/2-pad,bottom:p.y+H/2+pad};
     });
     // Even the highest-priority line crossing is 1,250x cheaper than entering a node.
     const LINE_CROSS_PENALTY=100000,NODE_CROSS_PENALTY=1000000000,PORT_SIDE_PENALTY=1000000000000,
-      TURN_PENALTY=GRID/2,PORT_STUB=10;
+      TURN_PENALTY=GRID/2,PORT_STUB=10,LEVEL_DEVIATION_PENALTY=1000000,
+      OPEN_SPACE_TARGET=60,OPEN_SPACE_PENALTY=200;
+    const sameLevel=Math.abs(start[1]-end[1])<0.5;
+    const levelPenalty=(a,b)=>{
+      if(!sameLevel)return 0;
+      const length=Math.abs(a[0]-b[0])+Math.abs(a[1]-b[1]);
+      const offLevel=a[1]===b[1]?(a[1]===start[1]?0:length):Math.abs(a[1]-b[1]);
+      return offLevel*LEVEL_DEVIATION_PENALTY;
+    };
+    const portLevelPenalty=(port,anchor)=>sameLevel?Math.abs(port[1]-anchor[1])*LEVEL_DEVIATION_PENALTY:0;
     const pointBlocked=(point,allowed,includeAllowed=false)=>boxes.some(r=>(includeAllowed||!allowed.has(r.id))&&
       point[0]>r.left&&point[0]<r.right&&point[1]>r.top&&point[1]<r.bottom);
     const crossesBox=(a,b,r)=>a[1]===b[1]
         ?a[1]>r.top&&a[1]<r.bottom&&Math.max(Math.min(a[0],b[0]),r.left)<Math.min(Math.max(a[0],b[0]),r.right)
         :a[0]>r.left&&a[0]<r.right&&Math.max(Math.min(a[1],b[1]),r.top)<Math.min(Math.max(a[1],b[1]),r.bottom);
+    const boundarySpaces={top:new Map(),bottom:new Map(),left:new Map(),right:new Map()};
+    const addBoundarySpace=(side,coordinate,box,gap)=>{
+      const entries=boundarySpaces[side].get(coordinate)||[];
+      entries.push({box,gap});
+      boundarySpaces[side].set(coordinate,entries);
+    };
+    boxes.forEach(box=>{
+      if(excluded.has(box.id))return;
+      const neighbors=boxes.filter(other=>other.id!==box.id&&!excluded.has(other.id));
+      const overlapX=other=>Math.max(box.left,other.left)<Math.min(box.right,other.right);
+      const overlapY=other=>Math.max(box.top,other.top)<Math.min(box.bottom,other.bottom);
+      const above=Math.max(...neighbors.filter(other=>other.bottom<=box.top&&overlapX(other)).map(other=>other.bottom),-Infinity);
+      const below=Math.min(...neighbors.filter(other=>other.top>=box.bottom&&overlapX(other)).map(other=>other.top),Infinity);
+      const left=Math.max(...neighbors.filter(other=>other.right<=box.left&&overlapY(other)).map(other=>other.right),-Infinity);
+      const right=Math.min(...neighbors.filter(other=>other.left>=box.right&&overlapY(other)).map(other=>other.left),Infinity);
+      addBoundarySpace('top',box.top,box,above===-Infinity?OPEN_SPACE_TARGET:box.top-above);
+      addBoundarySpace('bottom',box.bottom,box,below===Infinity?OPEN_SPACE_TARGET:below-box.bottom);
+      addBoundarySpace('left',box.left,box,left===-Infinity?OPEN_SPACE_TARGET:box.left-left);
+      addBoundarySpace('right',box.right,box,right===Infinity?OPEN_SPACE_TARGET:right-box.right);
+    });
+    const openSpacePenalty=(a,b)=>{
+      const horizontal=a[1]===b[1],length=Math.abs(a[0]-b[0])+Math.abs(a[1]-b[1]);
+      if(!length)return 0;
+      let penalty=0;
+      const addPenalty=(side,coordinate,from,to)=>{
+        boundarySpaces[side].get(coordinate)?.forEach(({box,gap})=>{
+          const boxFrom=horizontal?box.left:box.top,boxTo=horizontal?box.right:box.bottom;
+          if(Math.max(from,boxFrom)<Math.min(to,boxTo))
+            penalty+=Math.max(0,OPEN_SPACE_TARGET-gap)*OPEN_SPACE_PENALTY*length/GRID;
+        });
+      };
+      if(horizontal){
+        const from=Math.min(a[0],b[0]),to=Math.max(a[0],b[0]);
+        addPenalty('top',a[1],from,to);
+        addPenalty('bottom',a[1],from,to);
+      }else{
+        const from=Math.min(a[1],b[1]),to=Math.max(a[1],b[1]);
+        addPenalty('left',a[0],from,to);
+        addPenalty('right',a[0],from,to);
+      }
+      return penalty;
+    };
     const nodeCrossings=(a,b)=>boxes.reduce((n,r)=>n+(crossesBox(a,b,r)?1:0),0);
     const crossesAnchor=(a,b)=>boxes.some(r=>excluded.has(r.id)&&crossesBox(a,b,r));
     const crossesAnyAnchor=points=>points.slice(1).some((p,i)=>crossesAnchor(points[i],p));
@@ -1144,12 +1196,13 @@ if(typeof document!=='undefined'){
       return n+(crosses?(line.priority||1):0);
     },0);
     const routePenalty=(points)=>points.slice(1).reduce((sum,p,i)=>
-      sum+nodeCrossings(points[i],p)*NODE_CROSS_PENALTY+lineCrossings(points[i],p)*LINE_CROSS_PENALTY,0)+
+      sum+nodeCrossings(points[i],p)*NODE_CROSS_PENALTY+lineCrossings(points[i],p)*LINE_CROSS_PENALTY+
+        openSpacePenalty(points[i],p),0)+
       points.slice(1,-1).reduce((sum,p)=>sum+pointCrossings(p)*LINE_CROSS_PENALTY,0);
     const routeCost=points=>points.slice(1).reduce((sum,p,i)=>{
       const a=points[i],length=Math.abs(a[0]-p[0])+Math.abs(a[1]-p[1]);
       const prev=i?points[i-1]:null,turned=prev&&((prev[0]===a[0])!==(a[0]===p[0]));
-      return sum+length+(turned?TURN_PENALTY:0);
+      return sum+length+(turned?TURN_PENALTY:0)+levelPenalty(a,p);
     },0)+routePenalty(points);
     const facingSpousePorts=(startSide==='right'&&endSide==='left')||(startSide==='left'&&endSide==='right');
     const spouseStub=facingSpousePorts?Math.min(PORT_STUB,Math.max(0,Math.abs(end[0]-start[0])/3)):PORT_STUB;
@@ -1219,7 +1272,8 @@ if(typeof document!=='undefined'){
         if(candidateEnd.side)return;
         const route=buildRoute([routeStart]),cost=routeCost(route)+
           candidateStart.distance+candidateEnd.distance+
-          candidateStart.penalty+candidateEnd.penalty;
+          candidateStart.penalty+candidateEnd.penalty+
+          portLevelPenalty(candidateStart.point,start)+portLevelPenalty(candidateEnd.point,end);
         if(cost<bestSimpleCost){bestSimpleRoute=route;bestSimpleCost=cost;bestSimplePortPenalty=candidateStart.penalty+candidateEnd.penalty;}
         return;
       }
@@ -1235,7 +1289,8 @@ if(typeof document!=='undefined'){
         const route=buildRoute(innerRoute);
         if(crossesAnyAnchor(route))return;
         const cost=routeCost(route)+candidateStart.distance+candidateEnd.distance+
-          candidateStart.penalty+candidateEnd.penalty;
+          candidateStart.penalty+candidateEnd.penalty+
+          portLevelPenalty(candidateStart.point,start)+portLevelPenalty(candidateEnd.point,end);
         if(cost<bestSimpleCost){bestSimpleRoute=route;bestSimpleCost=cost;bestSimplePortPenalty=candidateStart.penalty+candidateEnd.penalty;}
       });
     }));
@@ -1244,12 +1299,14 @@ if(typeof document!=='undefined'){
     const startOptions=startCandidates.map(port=>{
       const point=outward(port.point,port.side,stubLength(port.side,true));
       return {port:port.point,side:port.side,point,offset:port.distance+
-        Math.abs(port.point[0]-point[0])+Math.abs(port.point[1]-point[1])+routePenalty([port.point,point])+port.penalty};
+        Math.abs(port.point[0]-point[0])+Math.abs(port.point[1]-point[1])+routePenalty([port.point,point])+port.penalty+
+        portLevelPenalty(port.point,start)+levelPenalty(port.point,point)};
     });
     const endOptions=endCandidates.map(port=>{
       const point=outward(port.point,port.side,stubLength(port.side,false));
       return {port:port.point,side:port.side,point,offset:port.distance+
-        Math.abs(port.point[0]-point[0])+Math.abs(port.point[1]-point[1])+routePenalty([port.point,point])+port.penalty};
+        Math.abs(port.point[0]-point[0])+Math.abs(port.point[1]-point[1])+routePenalty([port.point,point])+port.penalty+
+        portLevelPenalty(port.point,end)+levelPenalty(port.point,point)};
     });
     const portPoints=[...startOptions,...endOptions].map(option=>option.point);
     const minX=Math.min(...portPoints.map(p=>p[0]),...boxes.map(b=>b.left),...linePoints.map(p=>p[0]))-GRID;
@@ -1264,7 +1321,8 @@ if(typeof document!=='undefined'){
     const connect=(a,b)=>{
       const from=point(a),to=point(b),length=Math.abs(from[0]-to[0])+Math.abs(from[1]-to[1]);
       if(crossesAnchor(from,to))return;
-      const nodes=nodeCrossings(from,to),penalty=nodes*NODE_CROSS_PENALTY+lineCrossings(from,to)*LINE_CROSS_PENALTY;
+      const nodes=nodeCrossings(from,to),penalty=nodes*NODE_CROSS_PENALTY+
+        lineCrossings(from,to)*LINE_CROSS_PENALTY+openSpacePenalty(from,to);
       edges[a].push({to:b,dir:direction(from,to),length,penalty,nodes});
       edges[b].push({to:a,dir:direction(to,from),length,penalty,nodes});
     };
@@ -1315,7 +1373,7 @@ if(typeof document!=='undefined'){
           const state=edge.to*5+edge.dir,p=point(edge.to);
           const crossing=availableEnds.has(edge.to)?0:pointCrossings(p)*LINE_CROSS_PENALTY;
           const turned=dir&&((dir<=2)!==(edge.dir<=2));
-          const cost=current.cost+edge.length+edge.penalty+crossing+(turned?TURN_PENALTY:0);
+          const cost=current.cost+edge.length+edge.penalty+crossing+(turned?TURN_PENALTY:0)+levelPenalty(point(at),p);
           if(cost>=dist[state])return;
           dist[state]=cost;prev[state]=current.state;
           push({state,cost,score:cost+heuristic(p)});
