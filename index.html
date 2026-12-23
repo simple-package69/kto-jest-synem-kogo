@@ -1050,9 +1050,7 @@ if(typeof document!=='undefined'){
     const bounds=svg.getBoundingClientRect();
     T=fitTransform(renderedPos,bounds.width,bounds.height);applyView();
   };
-  $('redraw').onclick=()=>{
-    prevX={};render();fitRenderedTree();
-  };
+  $('redraw').onclick=()=>{prevX={};render();};
   $('fitTree').onclick=fitRenderedTree;
   nameIn.oninput=()=>{P(S.selected).name=nameIn.value;render({keepName:true});};
   $('sexM').onclick=()=>{P(S.rootId).sex='M';render();};
