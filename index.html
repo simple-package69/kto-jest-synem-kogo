@@ -79,6 +79,7 @@
   #edges path{fill:none;stroke:var(--line);stroke-width:1.6;stroke-linecap:round}
   #edges path.sp{stroke-dasharray:5 4}
   #edges path[data-collapse-ids]{cursor:pointer}
+  #edges path.edge-hit{fill:none;stroke:transparent;stroke-width:20;stroke-linecap:round;pointer-events:stroke;vector-effect:non-scaling-stroke;cursor:pointer}
   #ctx{position:fixed;z-index:10;width:270px;padding:14px;background:var(--panel);color:var(--ink);border:1px solid var(--border);border-radius:12px;box-shadow:0 12px 32px rgba(0,0,0,.35)}
   #ctx[hidden]{display:none}
   #ctx .hint{margin:8px 0 10px}
@@ -961,7 +962,12 @@ if(typeof document!=='undefined'){
     if(!visible.has(S.selected))S.selected=S.rootId;
     const {pos,segs}=layout(visible),{paths}=tree,root=P(S.rootId);
     const cut=t=>t.length>30?t.slice(0,29)+'…':t;
-    edgesG.innerHTML=segs.map(s=>`<path class="${s.c}"${s.collapseIds.length?` data-collapse-ids="${s.collapseIds.join(',')}"`:''}${s.color?` style="stroke:${s.color};stroke-width:2.2"`:''} d="M${s.x1},${s.y1}L${s.x2},${s.y2}"/>`).join('');
+    edgesG.innerHTML=segs.map(s=>{
+      const d=`M${s.x1},${s.y1}L${s.x2},${s.y2}`;
+      const line=`<path class="${s.c}"${s.color?` style="stroke:${s.color};stroke-width:2.2"`:''} d="${d}"/>`;
+      const hit=s.collapseIds.length?`<path class="edge-hit" data-collapse-ids="${s.collapseIds.join(',')}" d="${d}"/>`:'';
+      return line+hit;
+    }).join('');
     nodesG.innerHTML=all().filter(p=>visible.has(p.id)).map(p=>{
       const c=pos[p.id],nm=p.name.length>22?p.name.slice(0,21)+'…':p.name,t=termFor(paths[p.id],root.sex);
       return `<g class="node ${p.sex}${p.id===S.selected?' sel':''}" data-id="${p.id}" transform="translate(${c.x},${c.y})">
