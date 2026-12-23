@@ -1101,7 +1101,7 @@ if(typeof document!=='undefined'){
   const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
   const applyView=()=>view.setAttribute('transform',`translate(${T.x},${T.y}) scale(${T.k})`);
   const routeAroundNodes=(start,end,excluded,startIds,endIds,routedLines,group,startSide,endSide)=>{
-    const NODE_CLEARANCE=8;
+    const NODE_CLEARANCE=4;
     const boxes=Object.entries(renderedPos).map(([id,p])=>{
       const pad=excluded.has(+id)?0:NODE_CLEARANCE;
       return {id:+id,left:p.x-W/2-pad,right:p.x+W/2+pad,top:p.y-H/2-pad,bottom:p.y+H/2+pad};
