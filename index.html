@@ -67,21 +67,25 @@
   .err{font-size:12px;color:var(--danger);min-height:1em}
   code{background:var(--code);padding:1px 4px;border-radius:4px}
   .node{cursor:pointer}
-  .node rect{stroke-width:1.5}
-  .node.M rect{fill:var(--m);stroke:var(--mb)}
-  .node.F rect{fill:var(--f);stroke:var(--fb)}
-  .node.sel rect{stroke-width:4;filter:drop-shadow(0 3px 6px rgba(0,0,0,.35))}
-  .node.multi-sel rect{stroke-width:4;stroke-dasharray:6 3}
+  .node rect.card{stroke-width:1.5;filter:drop-shadow(0 2px 3px rgba(0,0,0,.16))}
+  .node.M rect.card{fill:var(--m);stroke:var(--mb)}
+  .node.F rect.card{fill:var(--f);stroke:var(--fb)}
+  .node.M rect.gender-mark{fill:var(--mb);stroke:none}
+  .node.F rect.gender-mark{fill:var(--fb);stroke:none}
+  .node.sel rect.card{stroke-width:3;filter:drop-shadow(0 3px 6px rgba(0,0,0,.32))}
+  .node.multi-sel rect.card{stroke-width:3;stroke-dasharray:6 3}
   .node text{text-anchor:middle;pointer-events:none;user-select:none}
   .node .name{font:600 15px Georgia,serif}
   .node .kin{font-size:11px;opacity:.8}
   .node .kin.old{font-size:12px;font-style:italic;opacity:1}
   .node.M .name,.node.M .kin{fill:var(--mink)} .node.M .kin.old{fill:var(--mkin)}
   .node.F .name,.node.F .kin{fill:var(--fink)} .node.F .kin.old{fill:var(--fkin)}
-  #edges path{fill:none;stroke:var(--line);stroke-width:1.6;stroke-linecap:round}
-  #edges path.sp{stroke-dasharray:5 4}
-  #edges path[data-collapse-ids]{cursor:pointer}
-  #edges path.edge-hit{fill:none;stroke:transparent;stroke-width:20;stroke-linecap:round;pointer-events:stroke;vector-effect:non-scaling-stroke;cursor:pointer}
+  #edges path{fill:none;stroke:var(--line);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  #edges path.fam{stroke-width:2}
+  #edges path.sib{stroke:var(--muted);stroke-width:1.5;stroke-dasharray:3 5}
+  #edges path.sp{stroke:var(--accent);stroke-width:2.8}
+  #edges path[data-collapse-ids]{cursor:grab}
+  #edges path.edge-hit{fill:none;stroke:transparent;stroke-width:20;stroke-linecap:round;pointer-events:stroke;vector-effect:non-scaling-stroke;cursor:grab}
   #ctx{position:fixed;z-index:10;width:270px;padding:14px;background:var(--panel);color:var(--ink);border:1px solid var(--border);border-radius:12px;box-shadow:0 12px 32px rgba(0,0,0,.35)}
   #ctx[hidden]{display:none}
   #ctx .hint{margin:8px 0 10px}
@@ -94,7 +98,7 @@
     #canvas{display:block;width:281mm;height:178mm;background:none}
     #foot{border:0;background:none;padding:2mm 0 0;font-size:9pt;color:#000}
     #foot a{color:#000}
-    .node.sel rect{stroke-width:1.5;filter:none}
+    .node.sel rect.card{stroke-width:1.5;filter:none}
   }
   @media (max-width:760px){
     #app{flex-direction:column}
@@ -1007,21 +1011,21 @@ function layout(visible=visiblePeople(computePaths()),tree=computePaths(),fixedP
           :parentsAt?F.f.parents.map(p=>p.id):kidsAt;
       };
       const parents=F.f.parents.map(p=>p.id);
-      seg(F.jx,F.jy,F.jx,by,F.grp,'',targets,parents,parents,F.sourceYIds,[]);
-      seg(F.lo,by,F.hi,by,F.grp,'',targets,anchorsAt(F.lo,'parents'),anchorsAt(F.hi,'children'),[],[]);
+      seg(F.jx,F.jy,F.jx,by,F.grp,'fam',targets,parents,parents,F.sourceYIds,[]);
+      seg(F.lo,by,F.hi,by,F.grp,'fam',targets,anchorsAt(F.lo,'parents'),anchorsAt(F.hi,'children'),[],[]);
       F.f.kids.forEach(c=>{
         const childTop=fixedPositions?rowCenter[gen[c.id]]-H/2:top;
-        seg(X(c),by,X(c),childTop,F.grp,'',branchIdsForChild(F.f,c),[c.id],[c.id],[],[c.id]);
+        seg(X(c),by,X(c),childTop,F.grp,'fam',branchIdsForChild(F.f,c),[c.id],[c.id],[],[c.id]);
       });});
     const sib=siblingRoutes.filter(b=>b.g===g).map(b=>({...b,lo:Math.min(...b.members.map(X)),hi:Math.max(...b.members.map(X))}));
     lanes(sib);
     sib.forEach(b=>{
       const by=cy-H/2-14-b.lane*10;
       const members=b.members.slice().sort((a,c)=>X(a)-X(c)),anchorIndex=members.indexOf(b.anchor);
-      members.forEach(p=>seg(X(p),cy-H/2,X(p),by,b.group,'',p===b.anchor?members.filter(m=>m!==p).map(m=>m.id):[p.id],[p.id],[p.id],[p.id],[]));
+      members.forEach(p=>seg(X(p),cy-H/2,X(p),by,b.group,'sib',p===b.anchor?members.filter(m=>m!==p).map(m=>m.id):[p.id],[p.id],[p.id],[p.id],[]));
       for(let i=0;i<members.length-1;i++){
         const target=i<anchorIndex?members[i]:members[i+1];
-        seg(X(members[i]),by,X(members[i+1]),by,b.group,'',[target.id],[members[i].id],[members[i+1].id],[],[]);
+        seg(X(members[i]),by,X(members[i+1]),by,b.group,'sib',[target.id],[members[i].id],[members[i+1].id],[],[]);
       }
     });
     if(!fixedPositions)cy=top+H/2;
@@ -1057,8 +1061,8 @@ if(typeof document!=='undefined'){
   I18N.pl.panelExpand='Pokaż panel';I18N.en.panelExpand='Show panel';
   I18N.pl.collapseBranch='Zwiń gałąź';I18N.en.collapseBranch='Collapse branch';
   I18N.pl.expandBranch='Rozwiń gałąź';I18N.en.expandBranch='Expand branch';
-  I18N.pl.branchHint='Kliknij krawędź gałęzi, aby ją zwinąć. Zwinięte gałęzie rozwiniesz z listy poniżej.';
-  I18N.en.branchHint='Click a branch edge to collapse it. Expand collapsed branches from the list below.';
+  I18N.pl.branchHint='Przeciągnij krawędź, aby przesunąć drzewo; kliknij ją prawym przyciskiem, aby zwinąć gałąź. Zwinięte gałęzie rozwiniesz z listy poniżej.';
+  I18N.en.branchHint='Drag an edge to pan the tree; right-click it to collapse a branch. Expand collapsed branches from the list below.';
   I18N.pl.collapsedBranches='Zwinięte gałęzie';I18N.en.collapsedBranches='Collapsed branches';
   I18N.pl.redrawTree='Przerysuj drzewo';I18N.en.redrawTree='Redraw tree';
   I18N.pl.redrawConnections='Przerysuj połączenia';I18N.en.redrawConnections='Redraw connections';
@@ -1082,7 +1086,7 @@ if(typeof document!=='undefined'){
     ['fmsg','msg','tmsg'].forEach(id=>{$(id).textContent='';});
   }
   let T={x:0,y:0,k:1},coFor=null,showEn=true;
-  let renderedPos={},renderedOffsets={},renderedSegs=[];
+  let renderedPos={},renderedOffsets={},renderedSegs=[],renderedTreeSignature=null,renderedVisibleSignature=null;
   const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
   const applyView=()=>view.setAttribute('transform',`translate(${T.x},${T.y}) scale(${T.k})`);
   const routeAroundNodes=(start,end,excluded,startIds,endIds,extra={})=>{
@@ -1204,23 +1208,32 @@ if(typeof document!=='undefined'){
   };
   function render(opts={}){
     if(!P(S.selected))S.selected=S.rootId;
-    const tree=computePaths(),visible=visiblePeople(tree);
+    const tree=computePaths(),visible=visiblePeople(tree),paths=tree.paths,root=P(S.rootId);
     while(!visible.has(S.selected)&&tree.parentOf[S.selected]!==undefined)S.selected=tree.parentOf[S.selected];
     if(!visible.has(S.selected))S.selected=S.rootId;
-    const {pos,segs}=layout(visible,tree),{paths}=tree,root=P(S.rootId);
-    renderedOffsets={};
-    Object.keys(pos).forEach(id=>{
-      const saved=manualOffsets[id]||{x:0,y:0},base=pos[id];
-      const x=Math.round((base.x+saved.x)/GRID)*GRID,y=Math.round((base.y+saved.y)/GRID)*GRID;
-      renderedOffsets[id]={x:x-base.x,y:y-base.y};pos[id]={x,y};
-    });
-    renderedPos=pos;renderedSegs=segs;
+    const graphSignature=JSON.stringify([S.rootId,...all().map(p=>[p.id,p.parents.slice().sort((a,b)=>a-b),p.partners.slice().sort((a,b)=>a-b)])]);
+    const visibleSignature=JSON.stringify([...visible].sort((a,b)=>a-b));
+    const preserveConnections=!opts.resetLayout&&renderedTreeSignature===graphSignature&&renderedVisibleSignature===visibleSignature;
+    let pos=renderedPos,segs=renderedSegs;
+    if(!preserveConnections){
+      const preserveLayout=!opts.resetLayout&&renderedTreeSignature===graphSignature&&[...visible].every(id=>renderedPos[id]);
+      const result=layout(visible,tree,preserveLayout?renderedPos:null);
+      pos=result.pos;segs=result.segs;renderedOffsets=preserveLayout?result.routeOffsets:{};
+      if(!preserveLayout)Object.keys(pos).forEach(id=>{
+        const saved=manualOffsets[id]||{x:0,y:0},base=pos[id];
+        const x=Math.round((base.x+saved.x)/GRID)*GRID,y=Math.round((base.y+saved.y)/GRID)*GRID;
+        renderedOffsets[id]={x:x-base.x,y:y-base.y};pos[id]={x,y};
+      });
+      renderedPos=pos;renderedSegs=segs;
+      renderedTreeSignature=graphSignature;renderedVisibleSignature=visibleSignature;
+      drawEdges(segs);
+    }
     const cut=t=>t.length>30?t.slice(0,29)+'…':t;
-    drawEdges(segs);
     nodesG.innerHTML=all().filter(p=>visible.has(p.id)).map(p=>{
       const c=pos[p.id],nm=p.name.length>22?p.name.slice(0,21)+'…':p.name,t=termFor(paths[p.id],root.sex);
       return `<g class="node ${p.sex}${p.id===S.selected?' sel':''}${selectedNodes.has(p.id)?' multi-sel':''}" data-id="${p.id}" transform="translate(${c.x},${c.y})">
-        <rect x="${-W/2}" y="${-H/2}" width="${W}" height="${H}" rx="12"/>
+        <rect class="card" x="${-W/2}" y="${-H/2}" width="${W}" height="${H}" rx="12"/>
+        <rect class="gender-mark" x="${-W/2}" y="${-H/2}" width="8" height="${H}" rx="4"/>
         ${nm?`<text class="name" y="${showEn?-13:-4}">${esc(nm)}</text>`:''}
         <text class="kin old" y="${nm?(showEn?7:17):(showEn?-3:5)}">${esc(cut(t.old))}</text>
         ${showEn?`<text class="kin" y="${nm?24:15}">${esc(cut(t.en))}</text>`:''}</g>`;
@@ -1280,8 +1293,8 @@ if(typeof document!=='undefined'){
   };
   $('del').onclick=()=>{removePerson(P(S.selected));S.selected=S.rootId;render();};
   $('redraw').onclick=()=>{
-    prevX={};manualOffsets={};
-    const pos=render(),bounds=svg.getBoundingClientRect();
+    prevX={};manualOffsets={};renderedTreeSignature=null;
+    const pos=render({resetLayout:true}),bounds=svg.getBoundingClientRect();
     T=fitTransform(pos,bounds.width,bounds.height);applyView();
   };
   $('redrawConnections').onclick=()=>{
@@ -1296,7 +1309,7 @@ if(typeof document!=='undefined'){
   const applyJson=text=>{
     try{const sk=importData(JSON.parse(text));
       termsTa.value=termsText(TERMS);
-      $('msg').textContent=sk.length?tr('notPlaced')+sk.join(', '):'';render();}
+      $('msg').textContent=sk.length?tr('notPlaced')+sk.join(', '):'';render({resetLayout:true});}
     catch(err){$('msg').textContent=tr('badJson')+err.message;}
   };
   $('apply').onclick=()=>applyJson(jsonTa.value);
@@ -1317,7 +1330,7 @@ if(typeof document!=='undefined'){
     a.download='family-tree.json';a.click();
     setTimeout(()=>URL.revokeObjectURL(url),1000);
   };
-  $('reset').onclick=()=>{if(confirm(tr('confirmReset'))){reset('M');$('msg').textContent='';$('fmsg').textContent='';render();}};
+  $('reset').onclick=()=>{if(confirm(tr('confirmReset'))){reset('M');renderedTreeSignature=null;$('msg').textContent='';$('fmsg').textContent='';render({resetLayout:true});}};
 
   /* right-click a person: rename the relation (Polish and English) or remove the person */
   const ctx=$('ctx');let ctxCode=null;
