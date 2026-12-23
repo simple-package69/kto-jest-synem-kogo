@@ -214,6 +214,9 @@
         <button id="defaultTerms" data-i18n="defaults">Przywróć domyślne</button>
       </div>
       <p class="hint" data-i18n-html="hintTerms">Każdy wpis podaje staropolską (<code>old</code>) i angielską (<code>en</code>) nazwę jednej relacji, zapisanej literami czytanymi od osoby początkowej: <code>F</code> ojciec, <code>M</code> matka, <code>S</code> syn, <code>D</code> córka, <code>B</code> brat, <code>Z</code> siostra, <code>H</code> mąż, <code>W</code> żona. Zatem <code>MZ</code> to siostra matki. <code>P</code> = dowolny rodzic, <code>C</code> = dowolne dziecko, <code>G</code> = dowolne rodzeństwo, <code>E</code> = małżonek. Gdy podano dwie formy z ♂ / ♀, pokazywana jest ta, która pasuje do osoby początkowej.</p>
+      <div class="row"><button class="primary" id="loadAllRelations" data-i18n="loadAllRelations">Dodaj relacje z tabeli (do 6. stopnia)</button></div>
+      <p class="hint" data-i18n="loadAllRelationsHint">Dodaje brakujące osoby z tabeli, także powinowatych. Nie usuwa obecnych osób.</p>
+      <div id="allRelationsMsg" class="hint" role="status" aria-live="polite"></div>
     </div>
   </aside>
 </div>
@@ -977,8 +980,8 @@ function layout(visible=visiblePeople(computePaths()),tree=computePaths(),fixedP
     return ends.length;};
   const y={},rowCenter={},segs=[];let cy=0;
   if(fixedPositions)keys.forEach(k=>{rowCenter[k]=rows[k].reduce((sum,p)=>sum+fixedPositions[p.id].y,0)/rows[k].length;});
-  const seg=(x1,y1,x2,y2,grp,c,collapseIds=[],aIds=[],bIds=[],aYIds=aIds,bYIds=bIds,aPort=null,bPort=null)=>
-    segs.push({x1,y1,x2,y2,grp,c:c||'',color:'',collapseIds,aIds,bIds,aYIds,bYIds,aPort,bPort});
+  const seg=(x1,y1,x2,y2,grp,c,collapseIds=[],aIds=[],bIds=[],aYIds=aIds,bYIds=bIds,aPort=null,bPort=null,siblingAnchor=false)=>
+    segs.push({x1,y1,x2,y2,grp,c:c||'',color:'',collapseIds,aIds,bIds,aYIds,bYIds,aPort,bPort,siblingAnchor});
   const branchIdsForChild=(f,c)=>{
     const ancestors=f.parents.filter(p=>tree.parentOf[p.id]===c.id).map(p=>p.id);
     return ancestors.length?ancestors:[c.id];
@@ -989,7 +992,7 @@ function layout(visible=visiblePeople(computePaths()),tree=computePaths(),fixedP
     y[g]=cy;const bottom=cy+H/2;
     unions.filter(u=>u.g===g).forEach(u=>{
       const ids=tree.parentOf[u.l.id]===u.r.id?[u.l.id]:tree.parentOf[u.r.id]===u.l.id?[u.r.id]:[];
-      seg(X(u.l)+W/2,cy,X(u.r)-W/2,cy,u.grp,'sp',ids,[u.l.id],[u.r.id],undefined,undefined,'right','left');
+      seg(X(u.l)+W/2,cy,X(u.r)-W/2,cy,u.grp,'sp',ids,[u.l.id],[u.r.id],undefined,undefined,'horizontal','horizontal');
     });
     const fams=Object.values(fam).filter(f=>gen[f.parents[0].id]===g).map(f=>{
       let grp='f'+f.parents.map(q=>q.id).join('-');
@@ -1019,7 +1022,7 @@ function layout(visible=visiblePeople(computePaths()),tree=computePaths(),fixedP
     sib.forEach(b=>{
       const by=cy-H/2-14-b.lane*10;
       const members=b.members.slice().sort((a,c)=>X(a)-X(c)),anchorIndex=members.indexOf(b.anchor);
-      members.forEach(p=>seg(X(p),cy-H/2,X(p),by,b.group,'sib',p===b.anchor?members.filter(m=>m!==p).map(m=>m.id):[p.id],[p.id],[p.id],[p.id],[],'top'));
+      members.forEach(p=>seg(X(p),cy-H/2,X(p),by,b.group,'sib',p===b.anchor?members.filter(m=>m!==p).map(m=>m.id):[p.id],[p.id],[p.id],[p.id],[],'top',null,p===b.anchor));
       for(let i=0;i<members.length-1;i++){
         const target=i<anchorIndex?members[i]:members[i+1];
         seg(X(members[i]),by,X(members[i+1]),by,b.group,'sib',[target.id],[members[i].id],[members[i+1].id],[],[]);
@@ -1066,6 +1069,14 @@ if(typeof document!=='undefined'){
   I18N.en.branchHint='Drag an edge to pan the tree; right-click it to collapse a branch. Expand collapsed branches from the list below.';
   I18N.pl.collapsedBranches='Zwinięte gałęzie';I18N.en.collapsedBranches='Collapsed branches';
   I18N.pl.redrawTree='Przerysuj drzewo';I18N.en.redrawTree='Redraw tree';
+  I18N.pl.loadAllRelations='Dodaj relacje z tabeli (do 6. stopnia)';
+  I18N.en.loadAllRelations='Add table relationships (up to level 6)';
+  I18N.pl.loadAllRelationsHint='Dodaje brakujące osoby z tabeli, także powinowatych. Nie usuwa obecnych osób.';
+  I18N.en.loadAllRelationsHint='Adds missing people from the table, including in-laws. Existing people are kept.';
+  I18N.pl.allRelationsAdded='Dodano brakujących osób: ';
+  I18N.en.allRelationsAdded='Missing people added: ';
+  I18N.pl.allRelationsExisting='Wszystkie osoby z tabeli są już w drzewie.';
+  I18N.en.allRelationsExisting='All table relationships are already in the tree.';
   I18N.pl.pageVersion='Wersja strony';I18N.en.pageVersion='Page version';
   let lang='pl';
   const tr=k=>I18N[lang][k]||I18N.en[k]||k;
@@ -1095,7 +1106,8 @@ if(typeof document!=='undefined'){
       return {id:+id,left:p.x-W/2-pad,right:p.x+W/2+pad,top:p.y-H/2-pad,bottom:p.y+H/2+pad};
     });
     // Even the highest-priority line crossing is 1,250x cheaper than entering a node.
-    const LINE_CROSS_PENALTY=100000,NODE_CROSS_PENALTY=1000000000,TURN_PENALTY=GRID/2,PORT_STUB=10;
+    const LINE_CROSS_PENALTY=100000,NODE_CROSS_PENALTY=1000000000,PORT_SIDE_PENALTY=1000000000000,
+      TURN_PENALTY=GRID/2,PORT_STUB=10;
     const pointBlocked=(point,allowed,includeAllowed=false)=>boxes.some(r=>(includeAllowed||!allowed.has(r.id))&&
       point[0]>r.left&&point[0]<r.right&&point[1]>r.top&&point[1]<r.bottom);
     const crossesBox=(a,b,r)=>a[1]===b[1]
@@ -1143,46 +1155,68 @@ if(typeof document!=='undefined'){
       side==='left'?[point[0]-PORT_STUB,point[1]]:side==='right'?[point[0]+PORT_STUB,point[1]]:point;
     const ports=(point,ids,side)=>{
       const allowed=new Set(ids.map(Number)),candidates=[];
+      const sides=['top','bottom','left','right'];
+      const preferredSides=side==='horizontal'?['left','right']:side?[side]:sides;
+      // Compare edge choices from each node center, with relationship-specific penalties for wrong sides.
       const insideAnchor=ids.some(id=>{
         const p=renderedPos[id];return p&&point[0]>p.x-W/2&&point[0]<p.x+W/2&&point[1]>p.y-H/2&&point[1]<p.y+H/2;
       });
-      if(!side&&!insideAnchor&&!pointBlocked(point,allowed))return [point];
+      if(!side&&!insideAnchor&&!pointBlocked(point,allowed))return [{point,side:null,penalty:0,distance:0}];
       ids.forEach(id=>{
         const p=renderedPos[id];if(!p)return;
         const left=p.x-W/2,right=p.x+W/2,top=p.y-H/2,bottom=p.y+H/2;
-        if(side==='top'||side==='bottom'){
-          const y=side==='top'?top:bottom,xs=[p.x,left,right];
-          boxes.forEach(r=>xs.push(Math.max(left,Math.min(right,r.left)),Math.max(left,Math.min(right,r.right))));
-          xs.forEach(x=>candidates.push([x,y]));
-        }else if(side==='left'||side==='right'){
-          const x=side==='left'?left:right,ys=[p.y,top,bottom];
-          boxes.forEach(r=>ys.push(Math.max(top,Math.min(bottom,r.top)),Math.max(top,Math.min(bottom,r.bottom))));
-          ys.forEach(y=>candidates.push([x,y]));
-        }else candidates.push([left,p.y],[right,p.y],[p.x,top],[p.x,bottom]);
+        if(!side)candidates.push(
+          {point:[left,p.y],side:null,penalty:0,distance:W/2},
+          {point:[right,p.y],side:null,penalty:0,distance:W/2},
+          {point:[p.x,top],side:null,penalty:0,distance:H/2},
+          {point:[p.x,bottom],side:null,penalty:0,distance:H/2}
+        );
+        else sides.forEach(portSide=>{
+          const penalty=preferredSides.includes(portSide)?0:PORT_SIDE_PENALTY;
+          if(portSide==='top'||portSide==='bottom'){
+            const y=portSide==='top'?top:bottom,xs=[p.x,left,right];
+            boxes.forEach(r=>xs.push(Math.max(left,Math.min(right,r.left)),Math.max(left,Math.min(right,r.right))));
+            xs.forEach(x=>candidates.push({point:[x,y],side:portSide,penalty,distance:Math.abs(x-p.x)+Math.abs(y-p.y)}));
+          }else{
+            const x=portSide==='left'?left:right,ys=[p.y,top,bottom];
+            boxes.forEach(r=>ys.push(Math.max(top,Math.min(bottom,r.top)),Math.max(top,Math.min(bottom,r.bottom))));
+            ys.forEach(y=>candidates.push({point:[x,y],side:portSide,penalty,distance:Math.abs(x-p.x)+Math.abs(y-p.y)}));
+          }
+        });
       });
       if(!side)boxes.forEach(r=>{
         const x=Math.max(r.left,Math.min(point[0],r.right)),y=Math.max(r.top,Math.min(point[1],r.bottom));
-        candidates.push([r.left,y],[r.right,y],[x,r.top],[x,r.bottom]);
+        candidates.push(...[[r.left,y],[r.right,y],[x,r.top],[x,r.bottom]].map(candidate=>({
+          point:candidate,side:null,penalty:0,distance:Math.abs(candidate[0]-point[0])+Math.abs(candidate[1]-point[1])
+        })));
       });
-      candidates.sort((a,b)=>Math.abs(a[0]-point[0])+Math.abs(a[1]-point[1])-Math.abs(b[0]-point[0])-Math.abs(b[1]-point[1]));
-      const unique=new Map(candidates.map(candidate=>[`${candidate[0]},${candidate[1]}`,candidate]));
-      return [...unique.values()].filter(candidate=>!pointBlocked(candidate,allowed,true)).slice(0,8);
+      candidates.sort((a,b)=>a.penalty-b.penalty||
+        a.distance-b.distance);
+      const unique=new Map();
+      candidates.forEach(candidate=>{
+        const key=`${candidate.point[0]},${candidate.point[1]}`;
+        if(!unique.has(key))unique.set(key,candidate);
+      });
+      const valid=[...unique.values()].filter(candidate=>!pointBlocked(candidate.point,allowed,true));
+      if(side)return sides.flatMap(portSide=>valid.filter(candidate=>candidate.side===portSide)
+        .slice(0,preferredSides.includes(portSide)?3:1));
+      return valid.slice(0,8);
     };
     const startCandidates=ports(start,startIds,startSide),endCandidates=ports(end,endIds,endSide);
     if(!startCandidates.length||!endCandidates.length)throw new Error('Could not find a connector port outside node bounds');
-    let bestSimpleRoute=null,bestSimpleCost=Infinity;
+    let bestSimpleRoute=null,bestSimpleCost=Infinity,bestSimplePortPenalty=Infinity;
     startCandidates.forEach(candidateStart=>endCandidates.forEach(candidateEnd=>{
-      const routeStart=outward(candidateStart,startSide),routeEnd=outward(candidateEnd,endSide);
+      const routeStart=outward(candidateStart.point,candidateStart.side),routeEnd=outward(candidateEnd.point,candidateEnd.side);
       const buildRoute=route=>[
-        ...(startSide?[candidateStart]:[]),...route,
-        ...(endSide?[candidateEnd]:[])
+        ...(candidateStart.side?[candidateStart.point]:[]),...route,
+        ...(candidateEnd.side?[candidateEnd.point]:[])
       ].filter((p,i,points)=>i===0||p[0]!==points[i-1][0]||p[1]!==points[i-1][1]);
       if(routeStart[0]===routeEnd[0]&&routeStart[1]===routeEnd[1]){
-        if(endSide)return;
+        if(candidateEnd.side)return;
         const route=buildRoute([routeStart]),cost=routeCost(route)+
-          Math.abs(start[0]-candidateStart[0])+Math.abs(start[1]-candidateStart[1])+
-          Math.abs(end[0]-candidateEnd[0])+Math.abs(end[1]-candidateEnd[1]);
-        if(cost<bestSimpleCost){bestSimpleRoute=route;bestSimpleCost=cost;}
+          candidateStart.distance+candidateEnd.distance+
+          candidateStart.penalty+candidateEnd.penalty;
+        if(cost<bestSimpleCost){bestSimpleRoute=route;bestSimpleCost=cost;bestSimplePortPenalty=candidateStart.penalty+candidateEnd.penalty;}
         return;
       }
       const direct=routeStart[0]===routeEnd[0]||routeStart[1]===routeEnd[1]?[[routeStart,routeEnd]]:[];
@@ -1190,27 +1224,28 @@ if(typeof document!=='undefined'){
         [routeStart,[routeStart[0],routeEnd[1]],routeEnd]];
       [...direct,...elbows].forEach(innerRoute=>{
         const previous=innerRoute[innerRoute.length-2],last=innerRoute[innerRoute.length-1];
-        const entersFromOutside=!endSide||(previous&&(endSide==='top'?previous[1]<last[1]:
-          endSide==='bottom'?previous[1]>last[1]:endSide==='left'?previous[0]<last[0]:previous[0]>last[0]));
+        const endPortSide=candidateEnd.side;
+        const entersFromOutside=!endPortSide||(previous&&(endPortSide==='top'?previous[1]<last[1]:
+          endPortSide==='bottom'?previous[1]>last[1]:endPortSide==='left'?previous[0]<last[0]:previous[0]>last[0]));
         if(!entersFromOutside)return;
         const route=buildRoute(innerRoute);
         if(crossesAnyAnchor(route))return;
-        const cost=routeCost(route)+Math.abs(start[0]-candidateStart[0])+Math.abs(start[1]-candidateStart[1])+
-          Math.abs(end[0]-candidateEnd[0])+Math.abs(end[1]-candidateEnd[1]);
-        if(cost<bestSimpleCost){bestSimpleRoute=route;bestSimpleCost=cost;}
+        const cost=routeCost(route)+candidateStart.distance+candidateEnd.distance+
+          candidateStart.penalty+candidateEnd.penalty;
+        if(cost<bestSimpleCost){bestSimpleRoute=route;bestSimpleCost=cost;bestSimplePortPenalty=candidateStart.penalty+candidateEnd.penalty;}
       });
     }));
-    if(bestSimpleRoute&&routePenalty(bestSimpleRoute)===0)return bestSimpleRoute;
+    if(bestSimpleRoute&&bestSimplePortPenalty===0&&routePenalty(bestSimpleRoute)===0)return bestSimpleRoute;
     const linePoints=routedLines.flatMap(line=>[line.a,line.b]);
     const startOptions=startCandidates.map(port=>{
-      const point=outward(port,startSide);
-      return {port,point,offset:Math.abs(start[0]-port[0])+Math.abs(start[1]-port[1])+
-        Math.abs(port[0]-point[0])+Math.abs(port[1]-point[1])+routePenalty([port,point])};
+      const point=outward(port.point,port.side);
+      return {port:port.point,side:port.side,point,offset:port.distance+
+        Math.abs(port.point[0]-point[0])+Math.abs(port.point[1]-point[1])+routePenalty([port.point,point])+port.penalty};
     });
     const endOptions=endCandidates.map(port=>{
-      const point=outward(port,endSide);
-      return {port,point,offset:Math.abs(end[0]-port[0])+Math.abs(end[1]-port[1])+
-        Math.abs(port[0]-point[0])+Math.abs(port[1]-point[1])+routePenalty([port,point])};
+      const point=outward(port.point,port.side);
+      return {port:port.point,side:port.side,point,offset:port.distance+
+        Math.abs(port.point[0]-point[0])+Math.abs(port.point[1]-point[1])+routePenalty([port.point,point])+port.penalty};
     });
     const portPoints=[...startOptions,...endOptions].map(option=>option.point);
     const minX=Math.min(...portPoints.map(p=>p[0]),...boxes.map(b=>b.left),...linePoints.map(p=>p[0]))-GRID;
@@ -1237,7 +1272,7 @@ if(typeof document!=='undefined'){
     const endOffsets=new Map(endOptions.map(option=>[
       vertex(xs.indexOf(option.point[0]),ys.indexOf(option.point[1])),option
     ]));
-    const endDirection={top:3,bottom:4,left:1,right:2}[endSide];
+    const endDirection=side=>({top:3,bottom:4,left:1,right:2}[side]);
     const search=allowNodeCrossings=>{
       const availableEnds=new Map([...endOffsets].filter(([,option])=>
         allowNodeCrossings||nodeCrossings(option.port,option.point)===0));
@@ -1269,7 +1304,8 @@ if(typeof document!=='undefined'){
       while(heap.length){
         const current=pop();if(current.cost!==dist[current.state])continue;
         const at=Math.floor(current.state/5),dir=current.state%5;
-        if(availableEnds.has(at)&&(!endDirection||dir===endDirection)){finish=current.state;break;}
+        const endOption=availableEnds.get(at);
+        if(endOption&&(!endDirection(endOption.side)||dir===endDirection(endOption.side))){finish=current.state;break;}
         edges[at].forEach(edge=>{
           if(!allowNodeCrossings&&edge.nodes)return;
           const state=edge.to*5+edge.dir,p=point(edge.to);
@@ -1291,42 +1327,116 @@ if(typeof document!=='undefined'){
     if(!path)throw new Error('Could not route connector around nodes');
     const firstVertex=vertex(xs.indexOf(path[0][0]),ys.indexOf(path[0][1]));
     const lastVertex=vertex(xs.indexOf(path[path.length-1][0]),ys.indexOf(path[path.length-1][1]));
-    const firstPort=startVertices.find(option=>option.vertex===firstVertex).port;
-    const lastPort=endOffsets.get(lastVertex).port;
-    const fullPath=[...(startSide?[firstPort]:[]),...path,...(endSide?[lastPort]:[])];
+    const firstOption=startVertices.find(option=>option.vertex===firstVertex),lastOption=endOffsets.get(lastVertex);
+    const fullPath=[...(firstOption.side?[firstOption.port]:[]),...path,...(lastOption.side?[lastOption.port]:[])];
     return fullPath.filter((p,i)=>i===0||i===fullPath.length-1||
       !((p[0]===fullPath[i-1][0]&&p[0]===fullPath[i+1][0]&&(p[1]-fullPath[i-1][1])*(fullPath[i+1][1]-p[1])>0)||
         (p[1]===fullPath[i-1][1]&&p[1]===fullPath[i+1][1]&&(p[0]-fullPath[i-1][0])*(fullPath[i+1][0]-p[0])>0)));
   };
+  const segmentPoint=(x,y,xIds,yIds,extra={})=>{
+    let dx=0,dy=0;
+    xIds.forEach(id=>{
+      const saved=renderedOffsets[id]||{x:0,y:0},moving=extra[id]||{x:0,y:0};
+      dx+=saved.x+moving.x;
+    });
+    yIds.forEach(id=>{
+      const saved=renderedOffsets[id]||{x:0,y:0},moving=extra[id]||{x:0,y:0};
+      dy+=saved.y+moving.y;
+    });
+    return [x+(xIds.length?dx/xIds.length:0),y+(yIds.length?dy/yIds.length:0)];
+  };
   const segmentRoute=(s,extra={},routedLines=[])=>{
-    const point=(x,y,xIds,yIds)=>{
-      let dx=0,dy=0;
-      xIds.forEach(id=>{
-        const saved=renderedOffsets[id]||{x:0,y:0},moving=extra[id]||{x:0,y:0};
-        dx+=saved.x+moving.x;
-      });
-      yIds.forEach(id=>{
-        const saved=renderedOffsets[id]||{x:0,y:0},moving=extra[id]||{x:0,y:0};
-        dy+=saved.y+moving.y;
-      });
-      return [x+(xIds.length?dx/xIds.length:0),y+(yIds.length?dy/yIds.length:0)];
-    };
-    const a=point(s.x1,s.y1,s.aIds,s.aYIds),b=point(s.x2,s.y2,s.bIds,s.bYIds);
+    const a=segmentPoint(s.x1,s.y1,s.aIds,s.aYIds,extra),b=segmentPoint(s.x2,s.y2,s.bIds,s.bYIds,extra);
     return routeAroundNodes(a,b,new Set([...s.aIds,...s.bIds]),s.aIds,s.bIds,routedLines,s.grp,s.aPort,s.bPort);
   };
   const routeSegments=(segs,extra={})=>{
-    const routedLines=[];
-    const priority=s=>s.c==='sp'?8:1,paths=Array(segs.length);
+    const routedLines=[],paths=Array(segs.length).fill(''),processedSiblingGroups=new Set();
+    const priority=s=>s.c==='sp'?8:1;
     const order=segs.map((s,i)=>i).sort((a,b)=>priority(segs[b])-priority(segs[a])||a-b);
-    order.forEach(index=>{
-      const s=segs[index],weight=priority(s);
-      const route=segmentRoute(s,extra,routedLines);
-      for(let i=1;i<route.length;i++){
-        if(route[i-1][0]!==route[i][0]||route[i-1][1]!==route[i][1]){
-          routedLines.push({a:route[i-1],b:route[i],group:s.grp,priority:weight});
-        }
+    const pathData=route=>route.map((p,i)=>`${i?'L':'M'}${p[0]},${p[1]}`).join('');
+    const turnIndices=route=>{
+      const indices=[];
+      for(let i=1;i<route.length-1;i++){
+        const beforeVertical=route[i-1][0]===route[i][0],afterVertical=route[i][0]===route[i+1][0];
+        if(beforeVertical!==afterVertical)indices.push(i);
       }
-      paths[index]=route.map((p,i)=>`${i?'L':'M'}${p[0]},${p[1]}`).join('');
+      return indices;
+    };
+    const addRoutedLines=(route,group,weight)=>{
+      for(let i=1;i<route.length;i++){
+        if(route[i-1][0]!==route[i][0]||route[i-1][1]!==route[i][1])
+          routedLines.push({a:route[i-1],b:route[i],group,priority:weight});
+      }
+    };
+    const routeSiblingGroup=group=>{
+      const stems=segs.map((s,index)=>({s,index})).filter(({s})=>s.c==='sib'&&s.grp===group&&s.aPort==='top');
+      if(stems.length<2)return;
+      const anchor=stems.find(({s})=>s.siblingAnchor)||stems[0];
+      const anchorId=+anchor.s.aIds[0],anchorPoint=segmentPoint(anchor.s.x1,anchor.s.y1,anchor.s.aIds,anchor.s.aYIds,extra);
+      const first=stems.filter(stem=>stem!==anchor).map(stem=>({
+        stem,id:+stem.s.aIds[0],point:segmentPoint(stem.s.x1,stem.s.y1,stem.s.aIds,stem.s.aYIds,extra)
+      })).sort((a,b)=>
+        Math.abs(anchorPoint[0]-a.point[0])+Math.abs(anchorPoint[1]-a.point[1])-
+        Math.abs(anchorPoint[0]-b.point[0])-Math.abs(anchorPoint[1]-b.point[1])||a.id-b.id)[0];
+      if(!first)throw new Error('Could not connect sibling group');
+      first.route=routeAroundNodes(anchorPoint,first.point,new Set([anchorId,first.id]),[anchorId],[first.id],routedLines,group,'top','top');
+      let firstTurns=turnIndices(first.route);
+      if(!firstTurns.length){
+        let splitIndex=-1,longest=0;
+        for(let i=1;i<first.route.length;i++){
+          const a=first.route[i-1],b=first.route[i],length=Math.abs(a[0]-b[0])+Math.abs(a[1]-b[1]);
+          if(length>longest){splitIndex=i;longest=length;}
+        }
+        if(splitIndex<0)throw new Error('Sibling connection has no routable segment');
+        const a=first.route[splitIndex-1],b=first.route[splitIndex];
+        first.route.splice(splitIndex,0,[(a[0]+b[0])/2,(a[1]+b[1])/2]);
+        firstTurns=[splitIndex];
+      }
+      const middleX=(anchorPoint[0]+segmentPoint(first.stem.s.x1,first.stem.s.y1,first.stem.s.aIds,first.stem.s.aYIds,extra)[0])/2;
+      const junctionIndex=firstTurns.reduce((best,index)=>
+        first.route[index][1]<first.route[best][1]||
+        (first.route[index][1]===first.route[best][1]&&Math.abs(first.route[index][0]-middleX)<Math.abs(first.route[best][0]-middleX))
+          ?index:best,firstTurns[0]);
+      paths[anchor.index]=pathData(first.route.slice(0,junctionIndex+1));
+      paths[first.stem.index]=pathData(first.route.slice(junctionIndex).reverse());
+      const networkVertices=new Map();
+      const addTurns=route=>turnIndices(route).forEach(index=>{
+        const point=route[index];networkVertices.set(`${point[0]},${point[1]}`,point);
+      });
+      addTurns(first.route);
+      addRoutedLines(first.route,group,1);
+      const remaining=stems.filter(stem=>stem!==anchor&&stem!==first.stem);
+      while(remaining.length){
+        let next=null;
+        remaining.forEach(stem=>{
+          const point=segmentPoint(stem.s.x1,stem.s.y1,stem.s.aIds,stem.s.aYIds,extra);
+          networkVertices.forEach(target=>{
+            const distance=Math.abs(point[0]-target[0])+Math.abs(point[1]-target[1]);
+            if(!next||distance<next.distance)next={stem,id:+stem.s.aIds[0],point,target,distance};
+          });
+        });
+        if(!next)throw new Error('Could not connect sibling to routed group');
+        const routeGroup=`${group}:${next.id}`;
+        const route=routeAroundNodes(next.point,next.target,new Set([next.id]),[next.id],[],routedLines,routeGroup,'top',null);
+        paths[next.stem.index]=pathData(route);
+        addRoutedLines(route,group,1);
+        addTurns(route);
+        remaining.splice(remaining.indexOf(next.stem),1);
+      }
+    };
+    order.forEach(index=>{
+      const s=segs[index];
+      if(s.c==='sib'){
+        if(!processedSiblingGroups.has(s.grp)){
+          processedSiblingGroups.add(s.grp);
+          routeSiblingGroup(s.grp);
+        }
+        return;
+      }
+      const weight=priority(s);
+      const route=segmentRoute(s,extra,routedLines);
+      addRoutedLines(route,s.grp,weight);
+      paths[index]=pathData(route);
     });
     return paths;
   };
@@ -1604,6 +1714,11 @@ if(typeof document!=='undefined'){
   $('fill').onclick=()=>{
     const n=fillNamedRelations(+$('fillLevel').value,$('inLaws').checked);
     $('fmsg').textContent=n?n+tr('added'):tr('allThere');
+    render();
+  };
+  $('loadAllRelations').onclick=()=>{
+    const n=fillNamedRelations(6,true);
+    $('allRelationsMsg').textContent=n?tr('allRelationsAdded')+n+'.':tr('allRelationsExisting');
     render();
   };
   reset('M');
