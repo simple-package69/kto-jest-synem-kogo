@@ -142,7 +142,7 @@
         <button id="redraw" data-i18n="redrawTree">Przerysuj drzewo</button>
         <button class="danger" id="reset" data-i18n="startOver">Resetuj drzewo</button>
       </div>
-      <p class="hint" data-i18n="moveHint">Shift+klik dodaje lub usuwa osobę z zaznaczenia. Przeciągnij zaznaczoną osobę, aby przesunąć grupę; puste miejsce przesuwa całe drzewo.</p>
+      <p class="hint" data-i18n="moveHint">Shift+klik dodaje lub usuwa osobę z zaznaczenia. Przeciągnij zaznaczoną osobę, aby przesunąć grupę po siatce; łączniki mają załamania 90°. Puste miejsce przesuwa całe drzewo.</p>
     </div>
     <div>
       <h2 data-i18n="selected">Wybrana osoba</h2>
@@ -222,7 +222,7 @@
   </div>
 </div>
 <script>
-const W=200,H=74,GAP=26,STEP=W+GAP,MIN_ZOOM=0.01,MAX_ZOOM=2.5;
+const W=200,H=74,GAP=26,STEP=W+GAP,GRID=20,MIN_ZOOM=0.01,MAX_ZOOM=2.5;
 let S={people:{},rootId:1,nextId:1,selected:1};
 let prevX={},collapsed=new Set(),manualOffsets={},selectedNodes=new Set();
 
@@ -1034,8 +1034,8 @@ if(typeof document!=='undefined'){
   I18N.pl.privacyHint='Drzewo jest przechowywane tylko w tej karcie i nie jest wysyłane ani zapisywane automatycznie. Zachowaj kopię przyciskiem „Eksportuj JSON”.';
   I18N.en.privacyHint='The tree stays in this tab and is not sent or saved automatically. Save a copy with “Export JSON”.';
   I18N.pl.panelCollapse='Zwiń panel';I18N.en.panelCollapse='Collapse panel';
-  I18N.pl.moveHint='Shift+klik dodaje lub usuwa osobę z zaznaczenia. Przeciągnij zaznaczoną osobę, aby przesunąć grupę; puste miejsce przesuwa całe drzewo.';
-  I18N.en.moveHint='Shift-click adds or removes a person from the selection. Drag a selected person to move the group; drag empty space to pan the whole tree.';
+  I18N.pl.moveHint='Shift+klik dodaje lub usuwa osobę z zaznaczenia. Przeciągnij zaznaczoną osobę, aby przesunąć grupę po siatce; łączniki mają załamania 90°. Puste miejsce przesuwa całe drzewo.';
+  I18N.en.moveHint='Shift-click adds or removes a person from the selection. Drag a selected person to move the group on a 20 px grid; connectors use 90° bends. Drag empty space to pan the whole tree.';
   I18N.pl.panelExpand='Pokaż panel';I18N.en.panelExpand='Show panel';
   I18N.pl.collapseBranch='Zwiń gałąź';I18N.en.collapseBranch='Collapse branch';
   I18N.pl.expandBranch='Rozwiń gałąź';I18N.en.expandBranch='Expand branch';
@@ -1063,7 +1063,7 @@ if(typeof document!=='undefined'){
     ['fmsg','msg','tmsg'].forEach(id=>{$(id).textContent='';});
   }
   let T={x:0,y:0,k:1},coFor=null,showEn=true;
-  let renderedPos={},renderedSegs=[];
+  let renderedPos={},renderedOffsets={},renderedSegs=[];
   const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
   const applyView=()=>view.setAttribute('transform',`translate(${T.x},${T.y}) scale(${T.k})`);
   const segmentPath=(s,extra={})=>{
@@ -1071,13 +1071,15 @@ if(typeof document!=='undefined'){
       if(!ids.length)return [x,y];
       let dx=0,dy=0;
       ids.forEach(id=>{
-        const saved=manualOffsets[id]||{x:0,y:0},moving=extra[id]||{x:0,y:0};
+        const saved=renderedOffsets[id]||{x:0,y:0},moving=extra[id]||{x:0,y:0};
         dx+=saved.x+moving.x;dy+=saved.y+moving.y;
       });
       return [x+dx/ids.length,y+dy/ids.length];
     };
     const a=point(s.x1,s.y1,s.aIds),b=point(s.x2,s.y2,s.bIds);
-    return `M${a[0]},${a[1]}L${b[0]},${b[1]}`;
+    return s.y1===s.y2
+      ?`M${a[0]},${a[1]}L${b[0]},${a[1]}L${b[0]},${b[1]}`
+      :`M${a[0]},${a[1]}L${a[0]},${b[1]}L${b[0]},${b[1]}`;
   };
   const updateSegmentPaths=extra=>{
     edgesG.querySelectorAll('[data-segment-index]').forEach(path=>{
@@ -1090,9 +1092,11 @@ if(typeof document!=='undefined'){
     while(!visible.has(S.selected)&&tree.parentOf[S.selected]!==undefined)S.selected=tree.parentOf[S.selected];
     if(!visible.has(S.selected))S.selected=S.rootId;
     const {pos,segs}=layout(visible,tree),{paths}=tree,root=P(S.rootId);
+    renderedOffsets={};
     Object.keys(pos).forEach(id=>{
-      const offset=manualOffsets[id];
-      if(offset){pos[id].x+=offset.x;pos[id].y+=offset.y;}
+      const saved=manualOffsets[id]||{x:0,y:0},base=pos[id];
+      const x=Math.round((base.x+saved.x)/GRID)*GRID,y=Math.round((base.y+saved.y)/GRID)*GRID;
+      renderedOffsets[id]={x:x-base.x,y:y-base.y};pos[id]={x,y};
     });
     renderedPos=pos;renderedSegs=segs;
     const cut=t=>t.length>30?t.slice(0,29)+'…':t;
@@ -1256,7 +1260,7 @@ if(typeof document!=='undefined'){
     if(Math.abs(dx)+Math.abs(dy)>4){drag.moved=true;svg.classList.add('drag');}
     if(!drag.moved)return;
     if(drag.kind==='nodes'){
-      const x=dx/T.k,y=dy/T.k;
+      const x=Math.round(dx/T.k/GRID)*GRID,y=Math.round(dy/T.k/GRID)*GRID;
       drag.moveIds.forEach(id=>{
         const start=drag.startPositions[id],current={x:start.x+x,y:start.y+y};
         drag.offsets[id]={x,y};renderedPos[id]=current;
