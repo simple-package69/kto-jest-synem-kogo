@@ -463,13 +463,161 @@ function pickBySex(text,egoSex){
   const want=egoSex==='M'?'♂':'♀',parts=text.split(' / ');
   return (parts.find(p=>p.includes(want))||parts[0]).replace(/\s*\([♂♀]\)/,'');
 }
+/* ---------- naming versions: 'mixed' (the table above), 'modern', 'old' ---------- */
+let VARIANT='mixed';
+const rules=text=>text.trim().split('\n').map(l=>{const [re,name]=l.split('=');return [new RegExp('^(?:'+re+')$'),name];});
+const OLD_RULES=rules(`
+PF=dziad
+PM=baba
+CD=wnuka
+FB=stryj
+MB=wuj
+FZ=ciota
+BS=synowiec (♂) / brataniec (♀)
+BD=synowica (♂) / bratanica (♀)
+PPF=pradziad
+PPM=prababa
+CCD=prawnuka
+FPD=ciota przyrodnia
+PSS=synowiec przyrodni (♂) / brataniec przyrodni (♀)
+PSD=synowica przyrodnia (♂) / bratanica przyrodnia (♀)
+FMH|MMH=dziad przybrany 1
+FFW|MFW=baba przybrana 1
+MHF|FWF=dziad przybrany 2
+MHM|FWM=baba przybrana 2
+MHZ=ciota przybrana
+HFZ=ciota męża
+WFZ=ciota żony
+WM=teścia
+WFW=teścia przybrana
+WPM=prateścia
+BWM=teścia brata
+BWS=synowiec przybrany (♂) / brataniec przybrany (♀)
+BWD=synowica przybrana (♂) / bratanica przybrana (♀)
+DHD|SWD=wnuka przybrana 2
+ESD|EDD=wnuka przybrana 1
+`);
+const OLD_WORDS={stryjek:'stryj',wujek:'wuj','siołka':'sioła','prasiołka':'prasioła',stryjenka:'stryjna',wujenka:'wujna',prastryjenka:'prastryjna',prawujenka:'prawujna'};
+const MODERN_RULES=rules(`
+PM=babka
+[FM]B|[FM][FM][BZ]S|[FM]ZH=wujek
+[FM]Z|[FM][FM][BZ]D|[FM]BW=ciotka
+BS=bratanek
+BD=bratanica
+[FM]PS=wujek przyrodni
+[FM]PD=ciotka przyrodnia
+PSS=bratanek przyrodni
+PSD=bratanica przyrodnia
+P[FM]B|P[FM]ZH=dziadek cioteczny
+P[FM]Z|P[FM]BW=babka cioteczna
+[FM][BZ]S=kuzyn
+[FM][BZ]D=kuzynka
+[FM][BZ]CS=syn kuzyna / kuzynki
+[FM][BZ]CD=córka kuzyna / kuzynki
+P[FM][BZ]CS=kuzyn 2. stopnia
+P[FM][BZ]CD=kuzynka 2. stopnia
+[FM][BZ]DH=mąż kuzynki
+[FM][BZ]SW=żona kuzyna
+H[FM][BZ]S=kuzyn męża
+W[FM][BZ]S=kuzyn żony
+H[FM][BZ]D=kuzynka męża
+W[FM][BZ]D=kuzynka żony
+BCS=wnuk brata
+ZCS=wnuk siostry
+BCD=wnuczka brata
+ZCD=wnuczka siostry
+HBCS=wnuk brata męża
+WBCS=wnuk brata żony
+HZCS=wnuk siostry męża
+WZCS=wnuk siostry żony
+HBCD=wnuczka brata męża
+WBCD=wnuczka brata żony
+HZCD=wnuczka siostry męża
+WZCD=wnuczka siostry żony
+[HW]F=teść
+[HW]M=teściowa
+[HW]MH=teść przybrany
+[HW]FW=teściowa przybrana
+SW=synowa
+ZH|HB|WB=szwagier
+HZ|WZ=szwagierka
+BW=bratowa
+[HW]ZH=szwagier małżonka
+[HW]BW=bratowa małżonka
+ZHB=brat szwagra
+ZHZ=siostra szwagra
+BWB=brat bratowej
+BWZ=siostra bratowej
+ZHF=ojciec szwagra
+ZHM=matka szwagra
+BWF=ojciec bratowej
+BWM=matka bratowej
+PDH=mąż siostry przyrodniej
+PSW=żona brata przyrodniego
+PES=brat przybrany
+PED=siostra przybrana
+BDH=mąż bratanicy
+ZDH=mąż siostrzenicy
+BSW=żona bratanka
+ZSW=żona siostrzeńca
+HBS=bratanek męża
+WBS=bratanek żony
+HBD=bratanica męża
+WBD=bratanica żony
+HZS=siostrzeniec męża
+WZS=siostrzeniec żony
+HZD=siostrzenica męża
+WZD=siostrzenica żony
+[MF][HW]B=wujek przybrany
+[MF][HW]Z=ciotka przybrana
+DHF=teść córki
+SWF=teść syna
+DHM=teściowa córki
+SWM=teściowa syna
+CDH=mąż wnuczki
+CSW=żona wnuka
+HSW=synowa męża
+WSW=synowa żony
+[HW]FS=syn teścia
+[HW]MS=syn teściowej
+[HW]FD=córka teścia
+[HW]MD=córka teściowej
+[HW]FDH=zięć teścia
+[HW]MDH=zięć teściowej
+[HW]FSW=synowa teścia
+[HW]MSW=synowa teściowej
+DHS=pasierb córki
+SWS=pasierb syna
+DHD=pasierbica córki
+SWD=pasierbica syna
+ESS=syn pasierba
+EDS=syn pasierbicy
+ESD=córka pasierba
+EDD=córka pasierbicy
+ZHS=pasierb siostry
+BWS=pasierb brata
+ZHD=pasierbica siostry
+BWD=pasierbica brata
+P[FM]ZH=dziadek cioteczny
+`);
+const MODERN_KEEP=/^(me|[FMSDBZHW]|PF|CS|CD|PPF|PPM|CCS|CCD|[FM][SD]|MH|FW|DH|E[SD])$/;
+function variantTerm(key,current){
+  const d=DEFAULT_TERMS[key];
+  /* names the user has changed by hand always win */
+  if(VARIANT==='mixed'||!d||d.old!==current)return current;
+  const hit=(VARIANT==='old'?OLD_RULES:MODERN_RULES).find(r=>r[0].test(key));
+  if(hit)return hit[1];
+  if(VARIANT==='old')return current.replace(/[^\s()\/]+/g,w=>OLD_WORDS[w]||w);
+  /* modern: keep everyday words, otherwise describe the relation ("brat ojca męża") */
+  return MODERN_KEEP.test(key)?current:'';
+}
 /* steps: path from the starting person where brother/sister means a full sibling */
 function termFor(steps,egoSex){
   const code=steps.map(s=>LETTER[s.rel]).join('');
   const hit=code?MATCHERS.find(x=>x.re.test(code)):null;
   const t=code?(hit?TERMS[hit.k]:null):TERMS.me;
   const r=steps.map(s=>s.rel);
-  let old=t&&t.old?pickBySex(t.old,egoSex):'',en=t&&t.en?t.en:'';
+  let old=t&&t.old?pickBySex(variantTerm(code?hit.k:'me',t.old),egoSex):'',en=t&&t.en?t.en:'';
   if(!old)old=r.length?[NOM[r[r.length-1]],...r.slice(0,-1).reverse().map(x=>GEN[x])].join(' '):'ja';
   if(!en)en=r.length?r.join("'s "):'me';
   return {old,en,code:code||'me',key:hit?hit.k:null};
@@ -848,6 +996,8 @@ if(typeof document!=='undefined'){
   I18N.pl.pageVersion='Wersja strony';I18N.en.pageVersion='Page version';
   I18N.pl.famColors='Kolory rodzin: dzieci łączą kolory rodziców (♀ = kobieta)';
   I18N.en.famColors='Family colours: children blend their parents (♀ = woman)';
+  Object.assign(I18N.pl,{variant:'Wersja nazw',v_mixed:'Mieszana',v_modern:'Współczesna',v_old:'Staropolska'});
+  Object.assign(I18N.en,{variant:'Polish naming version',v_mixed:'Mixed',v_modern:'Modern',v_old:'Old Polish'});
   let lang='pl';
   const tr=k=>I18N[lang][k]||I18N.en[k]||k;
   const updatePanelToggle=()=>{
@@ -1492,7 +1642,7 @@ if(typeof document!=='undefined'){
   $('reset').onclick=()=>{if(confirm(tr('confirmReset'))){reset('M');renderedTreeSignature=null;$('msg').textContent='';$('fmsg').textContent='';render({resetLayout:true});}};
 
   /* right-click a person: rename, hide, or remove them */
-  const ctx=$('ctx');let ctxCode=null;
+  const ctx=$('ctx');let ctxCode=null,ctxShown='';
   const hideCtx=()=>{ctx.hidden=true;};
   svg.addEventListener('contextmenu',ev=>{
     const edge=ev.target.closest&&ev.target.closest('[data-collapse-ids]');
@@ -1508,7 +1658,7 @@ if(typeof document!=='undefined'){
     if(!g){hideCtx();return;}
     S.selected=+g.dataset.id;render();
     const st=termFor(computePaths().paths[S.selected],P(S.rootId).sex);
-    ctxCode=st.code;$('ctxOld').value=st.old;$('ctxEn').value=st.en;
+    ctxCode=st.code;ctxShown=st.old;$('ctxOld').value=st.old;$('ctxEn').value=st.en;
     $('ctxDel').disabled=S.selected===S.rootId;
     $('ctxHide').disabled=S.selected===S.rootId;
     ctx.hidden=false;
@@ -1517,7 +1667,8 @@ if(typeof document!=='undefined'){
     $('ctxOld').focus();$('ctxOld').select();
   });
   const saveCtx=()=>{
-    setTerms({...TERMS,[ctxCode]:{old:$('ctxOld').value.trim(),en:$('ctxEn').value.trim()}});
+    const typed=$('ctxOld').value.trim();
+    setTerms({...TERMS,[ctxCode]:{old:typed===ctxShown&&TERMS[ctxCode]?TERMS[ctxCode].old:typed,en:$('ctxEn').value.trim()}});
     termsTa.value=termsText(TERMS);
     hideCtx();render();
   };
@@ -1634,6 +1785,8 @@ if(typeof document!=='undefined'){
   document.body.dataset.theme=$('theme').value;
   $('theme').onchange=()=>{document.body.dataset.theme=$('theme').value;};
   $('famColors').onchange=()=>render();
+  $('variant').onchange=()=>{VARIANT=$('variant').value;render();};
+  VARIANT=$('variant').value;
   $('showEn').onchange=()=>{showEn=$('showEn').checked;render();};
   $('fill').onclick=()=>{
     const n=fillNamedRelations(+$('fillLevel').value,$('inLaws').checked);
