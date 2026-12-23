@@ -139,7 +139,6 @@
       <div id="fmsg" class="hint"></div>
       <div class="row" style="margin-top:10px">
         <button id="redraw" data-i18n="redrawTree">Przerysuj drzewo</button>
-        <button id="fitTree" data-i18n="fitTree">Dopasuj drzewo</button>
         <button class="danger" id="reset" data-i18n="startOver">Resetuj drzewo</button>
       </div>
     </div>
@@ -349,53 +348,6 @@ function fitTransform(pos,width,height){
   const top=Math.min(...points.map(p=>p.y))-H/2,bottom=Math.max(...points.map(p=>p.y))+H/2;
   const k=Math.max(MIN_ZOOM,Math.min(MAX_ZOOM,(width-2*pad)/(right-left),(height-2*pad)/(bottom-top)));
   return {x:(width-(left+right)*k)/2,y:(height-(top+bottom)*k)/2,k};
-}
-function wrappedLayout(visible,tree,maxWidth){
-  const rowGap=44,maxW=Math.max(W,maxWidth),metrics={};
-  for(const id of tree.order.slice().reverse()){
-    if(!visible.has(id))continue;
-    const rows=[];let row={children:[],width:0,height:0};
-    for(const child of (tree.children[id]||[]).filter(child=>visible.has(child))){
-      const m=metrics[child],nextWidth=row.width+(row.children.length?GAP:0)+m.width;
-      if(row.children.length&&nextWidth>maxW){rows.push(row);row={children:[],width:0,height:0};}
-      row.width+=(row.children.length?GAP:0)+m.width;row.height=Math.max(row.height,m.height);row.children.push(child);
-    }
-    if(row.children.length)rows.push(row);
-    metrics[id]={width:Math.max(W,...rows.map(r=>r.width)),height:H+rows.length*rowGap+rows.reduce((sum,r)=>sum+r.height,0),rows};
-  }
-  const pos={};
-  const place=(id,left,top)=>{
-    const m=metrics[id];pos[id]={x:left+m.width/2,y:top+H/2};
-    let childTop=top+H+rowGap;
-    m.rows.forEach(row=>{
-      let childLeft=left+(m.width-row.width)/2;
-      row.children.forEach(child=>{place(child,childLeft,childTop);childLeft+=metrics[child].width+GAP;});
-      childTop+=row.height+rowGap;
-    });
-  };
-  place(S.rootId,0,0);
-  const segs=[],seg=(x1,y1,x2,y2,grp,c,collapseIds=[])=>segs.push({x1,y1,x2,y2,grp,c:c||'',color:'',collapseIds});
-  tree.order.filter(id=>visible.has(id)).forEach(id=>{
-    const m=metrics[id];if(!m.rows.length)return;
-    const parent=pos[id],children=m.rows.flatMap(row=>row.children),grp='w'+id;
-    const sideX=parent.x-m.width/2-14,baseY=parent.y+H/2+12;
-    const lastRow=m.rows[m.rows.length-1],lastY=pos[lastRow.children[0]].y-H/2-10;
-    seg(parent.x,parent.y+H/2,parent.x,baseY,grp,'',children);
-    seg(parent.x,baseY,sideX,baseY,grp,'',children);
-    seg(sideX,baseY,sideX,lastY,grp,'',children);
-    m.rows.forEach(row=>{
-      const rowChildren=row.children.slice().sort((a,b)=>pos[a].x-pos[b].x);
-      const y=pos[rowChildren[0]].y-H/2-10;let x=sideX;
-      rowChildren.forEach(child=>{
-        const childX=pos[child].x,rel=tree.paths[child].at(-1)?.rel;
-        seg(x,y,childX,y,grp,'',[child]);
-        seg(childX,y,childX,pos[child].y-H/2,grp,rel==='husband'||rel==='wife'?'sp':'',[child]);
-        x=childX;
-      });
-    });
-  });
-  colorCrossings(segs);
-  return {pos,segs};
 }
 const pathKey=steps=>steps.length?steps.map(s=>s.rel+(s.q!==undefined?'('+s.q+')':'')+(s.i>1?'['+s.i+']':'')).join('.'):'me';
 function exportData(){
@@ -994,7 +946,6 @@ if(typeof document!=='undefined'){
   I18N.en.branchHint='Click a branch edge to collapse it. Expand collapsed branches from the list below.';
   I18N.pl.collapsedBranches='Zwinięte gałęzie';I18N.en.collapsedBranches='Collapsed branches';
   I18N.pl.redrawTree='Przerysuj drzewo';I18N.en.redrawTree='Redraw tree';
-  I18N.pl.fitTree='Dopasuj drzewo';I18N.en.fitTree='Fit tree';
   I18N.pl.pageVersion='Wersja strony';I18N.en.pageVersion='Page version';
   let lang='pl';
   const tr=k=>I18N[lang][k]||I18N.en[k]||k;
@@ -1014,7 +965,7 @@ if(typeof document!=='undefined'){
     updatePanelToggle();
     ['fmsg','msg','tmsg'].forEach(id=>{$(id).textContent='';});
   }
-  let T={x:0,y:0,k:1},renderedPos={},wrappedMode=false,coFor=null,showEn=true;
+  let T={x:0,y:0,k:1},coFor=null,showEn=true;
   const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
   const applyView=()=>view.setAttribute('transform',`translate(${T.x},${T.y}) scale(${T.k})`);
   function render(opts={}){
@@ -1022,11 +973,7 @@ if(typeof document!=='undefined'){
     const tree=computePaths(),visible=visiblePeople(tree);
     while(!visible.has(S.selected)&&tree.parentOf[S.selected]!==undefined)S.selected=tree.parentOf[S.selected];
     if(!visible.has(S.selected))S.selected=S.rootId;
-    const result=wrappedMode
-      ?wrappedLayout(visible,tree,svg.getBoundingClientRect().width-64)
-      :layout(visible,tree);
-    const {pos,segs}=result,{paths}=tree,root=P(S.rootId);
-    renderedPos=pos;
+    const {pos,segs}=layout(visible,tree),{paths}=tree,root=P(S.rootId);
     const cut=t=>t.length>30?t.slice(0,29)+'…':t;
     edgesG.innerHTML=segs.map(s=>{
       const d=`M${s.x1},${s.y1}L${s.x2},${s.y2}`;
@@ -1096,17 +1043,10 @@ if(typeof document!=='undefined'){
     render();
   };
   $('del').onclick=()=>{removePerson(P(S.selected));S.selected=S.rootId;render();};
-  const fitRenderedTree=()=>{
-    const bounds=svg.getBoundingClientRect();
-    T=fitTransform(renderedPos,bounds.width,bounds.height);applyView();
-  };
-  $('redraw').onclick=()=>{wrappedMode=false;prevX={};render();};
-  $('fitTree').onclick=()=>{
-    const tree=computePaths(),visible=visiblePeople(tree),bounds=svg.getBoundingClientRect();
+  $('redraw').onclick=()=>{
     prevX={};
-    const positions=layout(visible,tree).pos,xs=Object.values(positions).map(p=>p.x);
-    wrappedMode=Math.max(...xs)-Math.min(...xs)+W>bounds.width-64;
-    render();fitRenderedTree();
+    const pos=render(),bounds=svg.getBoundingClientRect();
+    T=fitTransform(pos,bounds.width,bounds.height);applyView();
   };
   nameIn.oninput=()=>{P(S.selected).name=nameIn.value;render({keepName:true});};
   $('sexM').onclick=()=>{P(S.rootId).sex='M';render();};
