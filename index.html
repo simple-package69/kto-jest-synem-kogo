@@ -237,7 +237,7 @@
   </div>
 </div>
 <script>
-const W=200,H=74,GAP=26,STEP=W+GAP,GRID=20,MIN_ZOOM=0.01,MAX_ZOOM=2.5;
+const W=200,H=74,GAP=26,STEP=W+GAP,GRID=20,ROUTE_GRID=GRID/4,MIN_ZOOM=0.01,MAX_ZOOM=2.5;
 let S={people:{},rootId:1,nextId:1,selected:1};
 let prevX={},collapsed=new Set(),manualOffsets={},selectedNodes=new Set();
 
@@ -1102,6 +1102,10 @@ if(typeof document!=='undefined'){
   const applyView=()=>view.setAttribute('transform',`translate(${T.x},${T.y}) scale(${T.k})`);
   const routeAroundNodes=(start,end,excluded,startIds,endIds,routedLines,group,startSide,endSide)=>{
     const NODE_CLEARANCE=4;
+    const gridFloor=value=>Math.floor(value/ROUTE_GRID)*ROUTE_GRID;
+    const gridCeil=value=>Math.ceil(value/ROUTE_GRID)*ROUTE_GRID;
+    const gridRound=value=>Math.round(value/ROUTE_GRID)*ROUTE_GRID;
+    const onRouteGrid=value=>Math.abs(value-gridRound(value))<0.001;
     const boxes=Object.entries(renderedPos).map(([id,p])=>{
       const pad=excluded.has(+id)?0:NODE_CLEARANCE;
       return {id:+id,left:p.x-W/2-pad,right:p.x+W/2+pad,top:p.y-H/2-pad,bottom:p.y+H/2+pad};
@@ -1134,14 +1138,15 @@ if(typeof document!=='undefined'){
       const neighbors=boxes.filter(other=>other.id!==box.id&&!excluded.has(other.id));
       const overlapX=other=>Math.max(box.left,other.left)<Math.min(box.right,other.right);
       const overlapY=other=>Math.max(box.top,other.top)<Math.min(box.bottom,other.bottom);
-      const above=Math.max(...neighbors.filter(other=>other.bottom<=box.top&&overlapX(other)).map(other=>other.bottom),-Infinity);
-      const below=Math.min(...neighbors.filter(other=>other.top>=box.bottom&&overlapX(other)).map(other=>other.top),Infinity);
-      const left=Math.max(...neighbors.filter(other=>other.right<=box.left&&overlapY(other)).map(other=>other.right),-Infinity);
-      const right=Math.min(...neighbors.filter(other=>other.left>=box.right&&overlapY(other)).map(other=>other.left),Infinity);
-      addBoundarySpace('top',box.top,box,above===-Infinity?OPEN_SPACE_TARGET:box.top-above);
-      addBoundarySpace('bottom',box.bottom,box,below===Infinity?OPEN_SPACE_TARGET:below-box.bottom);
-      addBoundarySpace('left',box.left,box,left===-Infinity?OPEN_SPACE_TARGET:box.left-left);
-      addBoundarySpace('right',box.right,box,right===Infinity?OPEN_SPACE_TARGET:right-box.right);
+      const top=gridFloor(box.top),bottom=gridCeil(box.bottom),left=gridFloor(box.left),right=gridCeil(box.right);
+      const above=Math.max(...neighbors.filter(other=>gridCeil(other.bottom)<=top&&overlapX(other)).map(other=>gridCeil(other.bottom)),-Infinity);
+      const below=Math.min(...neighbors.filter(other=>gridFloor(other.top)>=bottom&&overlapX(other)).map(other=>gridFloor(other.top)),Infinity);
+      const leftSpace=Math.max(...neighbors.filter(other=>gridCeil(other.right)<=left&&overlapY(other)).map(other=>gridCeil(other.right)),-Infinity);
+      const rightSpace=Math.min(...neighbors.filter(other=>gridFloor(other.left)>=right&&overlapY(other)).map(other=>gridFloor(other.left)),Infinity);
+      addBoundarySpace('top',top,box,above===-Infinity?OPEN_SPACE_TARGET:top-above);
+      addBoundarySpace('bottom',bottom,box,below===Infinity?OPEN_SPACE_TARGET:below-bottom);
+      addBoundarySpace('left',left,box,leftSpace===-Infinity?OPEN_SPACE_TARGET:left-leftSpace);
+      addBoundarySpace('right',right,box,rightSpace===Infinity?OPEN_SPACE_TARGET:rightSpace-right);
     });
     const openSpacePenalty=(a,b)=>{
       const horizontal=a[1]===b[1],length=Math.abs(a[0]-b[0])+Math.abs(a[1]-b[1]);
@@ -1205,10 +1210,17 @@ if(typeof document!=='undefined'){
       return sum+length+(turned?TURN_PENALTY:0)+levelPenalty(a,p);
     },0)+routePenalty(points);
     const facingSpousePorts=(startSide==='right'&&endSide==='left')||(startSide==='left'&&endSide==='right');
-    const spouseStub=facingSpousePorts?Math.min(PORT_STUB,Math.max(0,Math.abs(end[0]-start[0])/3)):PORT_STUB;
+    const spouseStub=facingSpousePorts?Math.floor(Math.min(PORT_STUB,Math.max(0,Math.abs(end[0]-start[0])/3))/ROUTE_GRID)*ROUTE_GRID:PORT_STUB;
     const stubLength=(side,isStart)=>facingSpousePorts&&side===(isStart?startSide:endSide)?spouseStub:PORT_STUB;
-    const outward=(point,side,stub=PORT_STUB)=>side==='top'?[point[0],point[1]-stub]:side==='bottom'?[point[0],point[1]+stub]:
-      side==='left'?[point[0]-stub,point[1]]:side==='right'?[point[0]+stub,point[1]]:point;
+    const outward=(point,side,stub=PORT_STUB)=>{
+      if(side==='top')return [point[0],stub<PORT_STUB?point[1]-stub:gridFloor(point[1]-NODE_CLEARANCE)];
+      if(side==='bottom')return [point[0],stub<PORT_STUB?point[1]+stub:gridCeil(point[1]+NODE_CLEARANCE)];
+      if(side==='left')return [stub<PORT_STUB?point[0]-stub:gridFloor(point[0]-NODE_CLEARANCE),point[1]];
+      if(side==='right')return [stub<PORT_STUB?point[0]+stub:gridCeil(point[0]+NODE_CLEARANCE),point[1]];
+      if(onRouteGrid(point[0]))return [point[0],gridRound(point[1])];
+      if(onRouteGrid(point[1]))return [gridRound(point[0]),point[1]];
+      return [gridRound(point[0]),gridRound(point[1])];
+    };
     const ports=(point,ids,side)=>{
       const allowed=new Set(ids.map(Number)),candidates=[];
       const sides=['top','bottom','left','right'];
@@ -1253,7 +1265,9 @@ if(typeof document!=='undefined'){
         const key=`${candidate.point[0]},${candidate.point[1]}`;
         if(!unique.has(key))unique.set(key,candidate);
       });
-      const valid=[...unique.values()].filter(candidate=>!pointBlocked(candidate.point,allowed,true));
+      const valid=[...unique.values()].filter(candidate=>!pointBlocked(candidate.point,allowed,true)&&
+        (!candidate.side||((candidate.side==='top'||candidate.side==='bottom')
+          ?onRouteGrid(candidate.point[0]):onRouteGrid(candidate.point[1]))));
       if(side)return sides.flatMap(portSide=>valid.filter(candidate=>candidate.side===portSide)
         .slice(0,preferredSides.includes(portSide)?3:1));
       return valid.slice(0,8);
@@ -1265,8 +1279,10 @@ if(typeof document!=='undefined'){
       const routeStart=outward(candidateStart.point,candidateStart.side,stubLength(candidateStart.side,true));
       const routeEnd=outward(candidateEnd.point,candidateEnd.side,stubLength(candidateEnd.side,false));
       const buildRoute=route=>[
-        ...(candidateStart.side?[candidateStart.point]:[]),...route,
-        ...(candidateEnd.side?[candidateEnd.point]:[])
+        ...((candidateStart.side||candidateStart.point[0]!==routeStart[0]||candidateStart.point[1]!==routeStart[1])
+          ?[candidateStart.point]:[]),...route,
+        ...((candidateEnd.side||candidateEnd.point[0]!==routeEnd[0]||candidateEnd.point[1]!==routeEnd[1])
+          ?[candidateEnd.point]:[])
       ].filter((p,i,points)=>i===0||p[0]!==points[i-1][0]||p[1]!==points[i-1][1]);
       if(routeStart[0]===routeEnd[0]&&routeStart[1]===routeEnd[1]){
         if(candidateEnd.side)return;
@@ -1281,11 +1297,6 @@ if(typeof document!=='undefined'){
       const elbows=[[routeStart,[routeEnd[0],routeStart[1]],routeEnd],
         [routeStart,[routeStart[0],routeEnd[1]],routeEnd]];
       [...direct,...elbows].forEach(innerRoute=>{
-        const previous=innerRoute[innerRoute.length-2],last=innerRoute[innerRoute.length-1];
-        const endPortSide=candidateEnd.side;
-        const entersFromOutside=!endPortSide||(previous&&(endPortSide==='top'?previous[1]<last[1]:
-          endPortSide==='bottom'?previous[1]>last[1]:endPortSide==='left'?previous[0]<last[0]:previous[0]>last[0]));
-        if(!entersFromOutside)return;
         const route=buildRoute(innerRoute);
         if(crossesAnyAnchor(route))return;
         const cost=routeCost(route)+candidateStart.distance+candidateEnd.distance+
@@ -1309,12 +1320,14 @@ if(typeof document!=='undefined'){
         portLevelPenalty(port.point,end)+levelPenalty(port.point,point)};
     });
     const portPoints=[...startOptions,...endOptions].map(option=>option.point);
-    const minX=Math.min(...portPoints.map(p=>p[0]),...boxes.map(b=>b.left),...linePoints.map(p=>p[0]))-GRID;
-    const maxX=Math.max(...portPoints.map(p=>p[0]),...boxes.map(b=>b.right),...linePoints.map(p=>p[0]))+GRID;
-    const minY=Math.min(...portPoints.map(p=>p[1]),...boxes.map(b=>b.top),...linePoints.map(p=>p[1]))-GRID;
-    const maxY=Math.max(...portPoints.map(p=>p[1]),...boxes.map(b=>b.bottom),...linePoints.map(p=>p[1]))+GRID;
-    const xs=[...new Set([...portPoints.map(p=>p[0]),minX,maxX,...boxes.flatMap(b=>[b.left,b.right]),...linePoints.map(p=>p[0])])].sort((a,b)=>a-b);
-    const ys=[...new Set([...portPoints.map(p=>p[1]),minY,maxY,...boxes.flatMap(b=>[b.top,b.bottom]),...linePoints.map(p=>p[1])])].sort((a,b)=>a-b);
+    const minX=gridFloor(Math.min(...portPoints.map(p=>p[0]),...boxes.map(b=>b.left),...linePoints.map(p=>p[0]))-GRID);
+    const maxX=gridCeil(Math.max(...portPoints.map(p=>p[0]),...boxes.map(b=>b.right),...linePoints.map(p=>p[0]))+GRID);
+    const minY=gridFloor(Math.min(...portPoints.map(p=>p[1]),...boxes.map(b=>b.top),...linePoints.map(p=>p[1]))-GRID);
+    const maxY=gridCeil(Math.max(...portPoints.map(p=>p[1]),...boxes.map(b=>b.bottom),...linePoints.map(p=>p[1]))+GRID);
+    const xs=[...new Set([...portPoints.map(p=>p[0]),minX,maxX,...boxes.flatMap(b=>[gridFloor(b.left),gridCeil(b.right)]),
+      ...linePoints.map(p=>gridRound(p[0]))])].sort((a,b)=>a-b);
+    const ys=[...new Set([...portPoints.map(p=>p[1]),minY,maxY,...boxes.flatMap(b=>[gridFloor(b.top),gridCeil(b.bottom)]),
+      ...linePoints.map(p=>gridRound(p[1]))])].sort((a,b)=>a-b);
     const nx=xs.length,vertex=(x,y)=>y*nx+x,point=(v)=>[xs[v%nx],ys[Math.floor(v/nx)]];
     const edges=Array.from({length:nx*ys.length},()=>[]);
     const direction=(start,end)=>start[1]===end[1]?(end[0]>start[0]?1:2):(end[1]>start[1]?3:4);
@@ -1334,7 +1347,6 @@ if(typeof document!=='undefined'){
     const endOffsets=new Map(endOptions.map(option=>[
       vertex(xs.indexOf(option.point[0]),ys.indexOf(option.point[1])),option
     ]));
-    const endDirection=side=>({top:3,bottom:4,left:1,right:2}[side]);
     const search=allowNodeCrossings=>{
       const availableEnds=new Map([...endOffsets].filter(([,option])=>
         allowNodeCrossings||nodeCrossings(option.port,option.point)===0));
@@ -1367,7 +1379,7 @@ if(typeof document!=='undefined'){
         const current=pop();if(current.cost!==dist[current.state])continue;
         const at=Math.floor(current.state/5),dir=current.state%5;
         const endOption=availableEnds.get(at);
-        if(endOption&&(!endDirection(endOption.side)||dir===endDirection(endOption.side))){finish=current.state;break;}
+        if(endOption){finish=current.state;break;}
         edges[at].forEach(edge=>{
           if(!allowNodeCrossings&&edge.nodes)return;
           const state=edge.to*5+edge.dir,p=point(edge.to);
@@ -1390,7 +1402,11 @@ if(typeof document!=='undefined'){
     const firstVertex=vertex(xs.indexOf(path[0][0]),ys.indexOf(path[0][1]));
     const lastVertex=vertex(xs.indexOf(path[path.length-1][0]),ys.indexOf(path[path.length-1][1]));
     const firstOption=startVertices.find(option=>option.vertex===firstVertex),lastOption=endOffsets.get(lastVertex);
-    const fullPath=[...(firstOption.side?[firstOption.port]:[]),...path,...(lastOption.side?[lastOption.port]:[])];
+    const fullPath=[
+      ...(firstOption.side||firstOption.port[0]!==path[0][0]||firstOption.port[1]!==path[0][1]?[firstOption.port]:[]),
+      ...path,
+      ...(lastOption.side||lastOption.port[0]!==path[path.length-1][0]||lastOption.port[1]!==path[path.length-1][1]?[lastOption.port]:[])
+    ];
     return fullPath.filter((p,i)=>i===0||i===fullPath.length-1||
       !((p[0]===fullPath[i-1][0]&&p[0]===fullPath[i+1][0]&&(p[1]-fullPath[i-1][1])*(fullPath[i+1][1]-p[1])>0)||
         (p[1]===fullPath[i-1][1]&&p[1]===fullPath[i+1][1]&&(p[0]-fullPath[i-1][0])*(fullPath[i+1][0]-p[0])>0)));
@@ -1408,8 +1424,18 @@ if(typeof document!=='undefined'){
     return [x+(xIds.length?dx/xIds.length:0),y+(yIds.length?dy/yIds.length:0)];
   };
   const segmentRoute=(s,extra={},routedLines=[])=>{
-    const a=segmentPoint(s.x1,s.y1,s.aIds,s.aYIds,extra),b=segmentPoint(s.x2,s.y2,s.bIds,s.bYIds,extra);
-    return routeAroundNodes(a,b,new Set([...s.aIds,...s.bIds]),s.aIds,s.bIds,routedLines,s.grp,s.aPort,s.bPort);
+    let a=segmentPoint(s.x1,s.y1,s.aIds,s.aYIds,extra),b=segmentPoint(s.x2,s.y2,s.bIds,s.bYIds,extra),
+      aPort=s.aPort,bPort=s.bPort;
+    if(s.c==='sp'&&s.aIds.length&&s.bIds.length){
+      const aPos=renderedPos[s.aIds[0]],bPos=renderedPos[s.bIds[0]];
+      if(aPos&&bPos){
+        const aIsLeft=aPos.x<=bPos.x;
+        a=[aPos.x+(aIsLeft?W/2:-W/2),aPos.y];
+        b=[bPos.x+(aIsLeft?-W/2:W/2),bPos.y];
+        aPort=aIsLeft?'right':'left';bPort=aIsLeft?'left':'right';
+      }
+    }
+    return routeAroundNodes(a,b,new Set([...s.aIds,...s.bIds]),s.aIds,s.bIds,routedLines,s.grp,aPort,bPort);
   };
   const routeSegments=(segs,extra={})=>{
     const routedLines=[],paths=Array(segs.length).fill(''),processedSiblingGroups=new Set();
@@ -1451,7 +1477,10 @@ if(typeof document!=='undefined'){
         }
         if(splitIndex<0)throw new Error('Sibling connection has no routable segment');
         const a=first.route[splitIndex-1],b=first.route[splitIndex];
-        first.route.splice(splitIndex,0,[(a[0]+b[0])/2,(a[1]+b[1])/2]);
+        first.route.splice(splitIndex,0,[
+          Math.round(((a[0]+b[0])/2)/ROUTE_GRID)*ROUTE_GRID,
+          Math.round(((a[1]+b[1])/2)/ROUTE_GRID)*ROUTE_GRID
+        ]);
         firstTurns=[splitIndex];
       }
       const middleX=(anchorPoint[0]+segmentPoint(first.stem.s.x1,first.stem.s.y1,first.stem.s.aIds,first.stem.s.aYIds,extra)[0])/2;
@@ -1478,8 +1507,7 @@ if(typeof document!=='undefined'){
           });
         });
         if(!next)throw new Error('Could not connect sibling to routed group');
-        const routeGroup=`${group}:${next.id}`;
-        const route=routeAroundNodes(next.point,next.target,new Set([next.id]),[next.id],[],routedLines,routeGroup,'top',null);
+        const route=routeAroundNodes(next.point,next.target,new Set([next.id]),[next.id],[],routedLines,group,'top',null);
         paths[next.stem.index]=pathData(route);
         addRoutedLines(route,group,1);
         addTurns(route);
