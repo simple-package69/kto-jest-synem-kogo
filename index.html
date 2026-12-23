@@ -999,7 +999,7 @@ function layout(visible=visiblePeople(computePaths()),tree=computePaths(),fixedP
       let grp='f'+f.parents.map(q=>q.id).join('-');
       const u=unions.find(u=>f.parents.includes(u.l)&&f.parents.includes(u.r));
       if(u)grp=u.grp;
-      const xs=[...f.parents.map(X),...f.kids.map(X)];
+      const xs=[...(u?[(X(u.l)+X(u.r))/2]:f.parents.map(X)),...f.kids.map(X)];
       return {f,grp,spouseLine:!!u,lo:Math.min(...xs),hi:Math.max(...xs)};
     });
     const nBar=lanes(fams),base=bottom+14,top=base+Math.max(nBar,1)*10+16;
@@ -1450,98 +1450,49 @@ if(typeof document!=='undefined'){
     }
     return routeAroundNodes(a,b,new Set([...s.aIds,...s.bIds]),s.aIds,s.bIds,routedLines,s.grp,aPort,bPort);
   };
-  const routeSegments=(segs,extra={})=>{
-    const routedLines=[],paths=Array(segs.length).fill(''),processedSiblingGroups=new Set();
-    const priority=s=>s.c==='sp'?8:1;
-    const order=segs.map((s,i)=>i).sort((a,b)=>priority(segs[b])-priority(segs[a])||a-b);
-    const pathData=route=>route.map((p,i)=>`${i?'L':'M'}${p[0]},${p[1]}`).join('');
-    const turnIndices=route=>{
-      const indices=[];
-      for(let i=1;i<route.length-1;i++){
-        const beforeVertical=route[i-1][0]===route[i][0],afterVertical=route[i][0]===route[i+1][0];
-        if(beforeVertical!==afterVertical)indices.push(i);
-      }
-      return indices;
-    };
-    const addRoutedLines=(route,group,weight)=>{
-      for(let i=1;i<route.length;i++){
-        if(route[i-1][0]!==route[i][0]||route[i-1][1]!==route[i][1])
-          routedLines.push({a:route[i-1],b:route[i],group,priority:weight});
-      }
-    };
-    const routeSiblingGroup=group=>{
-      const stems=segs.map((s,index)=>({s,index})).filter(({s})=>s.c==='sib'&&s.grp===group&&s.aPort==='top');
-      if(stems.length<2)return;
-      const anchor=stems.find(({s})=>s.siblingAnchor)||stems[0];
-      const anchorId=+anchor.s.aIds[0],anchorPoint=segmentPoint(anchor.s.x1,anchor.s.y1,anchor.s.aIds,anchor.s.aYIds,extra);
-      const first=stems.filter(stem=>stem!==anchor).map(stem=>({
-        stem,id:+stem.s.aIds[0],point:segmentPoint(stem.s.x1,stem.s.y1,stem.s.aIds,stem.s.aYIds,extra)
-      })).sort((a,b)=>
-        Math.abs(anchorPoint[0]-a.point[0])+Math.abs(anchorPoint[1]-a.point[1])-
-        Math.abs(anchorPoint[0]-b.point[0])-Math.abs(anchorPoint[1]-b.point[1])||a.id-b.id)[0];
-      if(!first)throw new Error('Could not connect sibling group');
-      first.route=routeAroundNodes(anchorPoint,first.point,new Set([anchorId,first.id]),[anchorId],[first.id],routedLines,group,'top','top');
-      let firstTurns=turnIndices(first.route);
-      if(!firstTurns.length){
-        let splitIndex=-1,longest=0;
-        for(let i=1;i<first.route.length;i++){
-          const a=first.route[i-1],b=first.route[i],length=Math.abs(a[0]-b[0])+Math.abs(a[1]-b[1]);
-          if(length>longest){splitIndex=i;longest=length;}
+    const routeSegments=(segs,extra={})=>{
+    const routedLines=[];
+    const end=(s,n)=>segmentPoint(s['x'+n],s['y'+n],
+      n===1?s.aIds:s.bIds,n===1?s.aYIds:s.bYIds,extra);
+    /* a straight line that runs through nobody's card */
+    const clear=(a,b)=>(a[0]===b[0]||a[1]===b[1])&&!Object.values(renderedPos).some(p=>
+      Math.max(a[0],b[0])>p.x-W/2+0.5&&Math.min(a[0],b[0])<p.x+W/2-0.5&&
+      Math.max(a[1],b[1])>p.y-H/2+0.5&&Math.min(a[1],b[1])<p.y+H/2-0.5);
+    const stemsOf=bar=>segs.filter(v=>v.grp===bar.grp&&v.c===bar.c&&v.x1===v.x2&&
+      (v.y1===bar.y1||v.y2===bar.y1));
+    /* the shared lane follows the people above it (parents) or, for siblings, the members */
+    const laneY=bar=>segmentPoint(0,bar.y1,[],
+      stemsOf(bar).filter(v=>v.y2===bar.y1).flatMap(v=>v.aIds),extra)[1];
+
+    return segs.map(s=>{
+      let a=end(s,1),b=end(s,2);
+      if(s.c==='sp'){
+        const p=renderedPos[s.aIds[0]],q=renderedPos[s.bIds[0]];
+        const dir=p.x<=q.x?1:-1;
+        a=[p.x+dir*W/2,p.y];b=[q.x-dir*W/2,q.y];
+      }else{
+        const bar=segs.find(v=>v.grp===s.grp&&v.c===s.c&&v.y1===v.y2);
+        if(bar){
+          const y=laneY(bar);
+          if(s.y1===bar.y1)a=[a[0],y];
+          if(s.y2===bar.y1)b=[b[0],y];
+          if(s.c==='fam'&&s.y1===s.y2){
+            /* span exactly the stems that exist right now */
+            const xs=stemsOf(s).map(v=>end(v,v.y1===s.y1?1:2)[0]);
+            a=[Math.min(...xs),y];b=[Math.max(...xs),y];
+          }
         }
-        if(splitIndex<0)throw new Error('Sibling connection has no routable segment');
-        const a=first.route[splitIndex-1],b=first.route[splitIndex];
-        first.route.splice(splitIndex,0,[
-          Math.round(((a[0]+b[0])/2)/ROUTE_GRID)*ROUTE_GRID,
-          Math.round(((a[1]+b[1])/2)/ROUTE_GRID)*ROUTE_GRID
-        ]);
-        firstTurns=[splitIndex];
       }
-      const middleX=(anchorPoint[0]+segmentPoint(first.stem.s.x1,first.stem.s.y1,first.stem.s.aIds,first.stem.s.aYIds,extra)[0])/2;
-      const junctionIndex=firstTurns.reduce((best,index)=>
-        first.route[index][1]<first.route[best][1]||
-        (first.route[index][1]===first.route[best][1]&&Math.abs(first.route[index][0]-middleX)<Math.abs(first.route[best][0]-middleX))
-          ?index:best,firstTurns[0]);
-      paths[anchor.index]=pathData(first.route.slice(0,junctionIndex+1));
-      paths[first.stem.index]=pathData(first.route.slice(junctionIndex).reverse());
-      const networkVertices=new Map();
-      const addTurns=route=>turnIndices(route).forEach(index=>{
-        const point=route[index];networkVertices.set(`${point[0]},${point[1]}`,point);
-      });
-      addTurns(first.route);
-      addRoutedLines(first.route,group,1);
-      const remaining=stems.filter(stem=>stem!==anchor&&stem!==first.stem);
-      while(remaining.length){
-        let next=null;
-        remaining.forEach(stem=>{
-          const point=segmentPoint(stem.s.x1,stem.s.y1,stem.s.aIds,stem.s.aYIds,extra);
-          networkVertices.forEach(target=>{
-            const distance=Math.abs(point[0]-target[0])+Math.abs(point[1]-target[1]);
-            if(!next||distance<next.distance)next={stem,id:+stem.s.aIds[0],point,target,distance};
-          });
-        });
-        if(!next)throw new Error('Could not connect sibling to routed group');
-        const route=routeAroundNodes(next.point,next.target,new Set([next.id]),[next.id],[],routedLines,group,'top',null);
-        paths[next.stem.index]=pathData(route);
-        addRoutedLines(route,group,1);
-        addTurns(route);
-        remaining.splice(remaining.indexOf(next.stem),1);
+      let route=[a,b];
+      if(!clear(a,b)){
+        /* only detour when something is really in the way */
+        route=s.c==='sp'?segmentRoute(s,extra,routedLines)
+          :routeAroundNodes(a,b,new Set(),[],[],routedLines,s.grp,null,null);
       }
-    };
-    order.forEach(index=>{
-      const s=segs[index];
-      if(s.c==='sib'){
-        if(!processedSiblingGroups.has(s.grp)){
-          processedSiblingGroups.add(s.grp);
-          routeSiblingGroup(s.grp);
-        }
-        return;
-      }
-      const weight=priority(s);
-      const route=segmentRoute(s,extra,routedLines);
-      addRoutedLines(route,s.grp,weight);
-      paths[index]=pathData(route);
+      for(let i=1;i<route.length;i++)
+        routedLines.push({a:route[i-1],b:route[i],group:s.grp,priority:1});
+      return route.map((p,i)=>`${i?'L':'M'}${p[0]},${p[1]}`).join('');
     });
-    return paths;
   };
   const updateSegmentPaths=extra=>{
     const paths=routeSegments(renderedSegs,extra);
