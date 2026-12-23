@@ -960,8 +960,8 @@ function layout(visible=visiblePeople(computePaths()),tree=computePaths()){
     items.forEach(it=>{let k=ends.findIndex(e=>e<it.lo-8);if(k<0){k=ends.length;ends.push(0);}ends[k]=it.hi;it.lane=k;});
     return ends.length;};
   const y={},segs=[];let cy=0;
-  const seg=(x1,y1,x2,y2,grp,c,collapseIds=[],aIds=[],bIds=[])=>
-    segs.push({x1,y1,x2,y2,grp,c:c||'',color:'',collapseIds,aIds,bIds});
+  const seg=(x1,y1,x2,y2,grp,c,collapseIds=[],aIds=[],bIds=[],aYIds=aIds,bYIds=bIds)=>
+    segs.push({x1,y1,x2,y2,grp,c:c||'',color:'',collapseIds,aIds,bIds,aYIds,bYIds});
   const branchIdsForChild=(f,c)=>{
     const ancestors=f.parents.filter(p=>tree.parentOf[p.id]===c.id).map(p=>p.id);
     return ancestors.length?ancestors:[c.id];
@@ -973,40 +973,45 @@ function layout(visible=visiblePeople(computePaths()),tree=computePaths()){
     const nBr=lanes(br);
     br.forEach(b=>{const by=bottom+14+b.lane*10;b.u.by=by;b.u.jx=(b.lo+b.hi)/2;
       const ids=tree.parentOf[b.u.l.id]===b.u.r.id?[b.u.l.id]:tree.parentOf[b.u.r.id]===b.u.l.id?[b.u.r.id]:[];
-      seg(b.lo,bottom,b.lo,by,b.u.grp,'sp',ids,[b.u.l.id],[]);
-      seg(b.lo,by,b.hi,by,b.u.grp,'sp',ids,[b.u.l.id],[b.u.r.id]);
-      seg(b.hi,by,b.hi,bottom,b.u.grp,'sp',ids,[],[b.u.r.id]);});
+      seg(b.lo,bottom,b.lo,by,b.u.grp,'sp',ids,[b.u.l.id],[b.u.l.id],[b.u.l.id],[]);
+      seg(b.lo,by,b.hi,by,b.u.grp,'sp',ids,[b.u.l.id],[b.u.r.id],[],[]);
+      seg(b.hi,by,b.hi,bottom,b.u.grp,'sp',ids,[b.u.r.id],[b.u.r.id],[],[b.u.r.id]);});
     unions.filter(u=>u.g===g&&u.adj).forEach(u=>{
       const ids=tree.parentOf[u.l.id]===u.r.id?[u.l.id]:tree.parentOf[u.r.id]===u.l.id?[u.r.id]:[];
       seg(X(u.l)+W/2,cy,X(u.r)-W/2,cy,u.grp,'sp',ids,[u.l.id],[u.r.id]);
     });
     const fams=Object.values(fam).filter(f=>gen[f.parents[0].id]===g).map(f=>{
-      let jx=X(f.parents[0]),jy=bottom,grp='f'+f.parents.map(q=>q.id).join('-');
+      let jx=X(f.parents[0]),jy=bottom,grp='f'+f.parents.map(q=>q.id).join('-'),sourceYIds=f.parents.map(p=>p.id);
       if(f.parents.length===2){
         const u=unions.find(u=>f.parents.includes(u.l)&&f.parents.includes(u.r));
         if(u)grp=u.grp;
-        if(u&&u.adj){jx=(X(u.l)+X(u.r))/2;jy=cy;}else if(u){jx=u.jx;jy=u.by;}
+        if(u&&u.adj){jx=(X(u.l)+X(u.r))/2;jy=cy;}else if(u){jx=u.jx;jy=u.by;sourceYIds=[];}
       }
       const xs=f.kids.map(X);
-      return {f,jx,jy,grp,lo:Math.min(jx,...xs),hi:Math.max(jx,...xs)};
+      return {f,jx,jy,grp,sourceYIds,lo:Math.min(jx,...xs),hi:Math.max(jx,...xs)};
     });
     const nBar=lanes(fams),base=bottom+14+nBr*10+(nBr?8:0),top=base+Math.max(nBar,1)*10+16;
     fams.forEach(F=>{const by=base+F.lane*10;
       const parentTargets=F.f.parents.filter(p=>F.f.kids.some(c=>tree.parentOf[p.id]===c.id)).map(p=>p.id);
       const targets=parentTargets.length?parentTargets:[...new Set(F.f.kids.flatMap(c=>branchIdsForChild(F.f,c)))];
-      const anchorsAt=x0=>Math.abs(x0-F.jx)<1?F.f.parents.map(p=>p.id):F.f.kids.filter(c=>Math.abs(X(c)-x0)<1).map(c=>c.id);
-      seg(F.jx,F.jy,F.jx,by,F.grp,'',targets,F.f.parents.map(p=>p.id),[]);
-      seg(F.lo,by,F.hi,by,F.grp,'',targets,anchorsAt(F.lo),anchorsAt(F.hi));
-      F.f.kids.forEach(c=>seg(X(c),by,X(c),top,F.grp,'',branchIdsForChild(F.f,c),[],[c.id]));});
+      const anchorsAt=(x0,prefer)=> {
+        const parentsAt=Math.abs(x0-F.jx)<1,kidsAt=F.f.kids.filter(c=>Math.abs(X(c)-x0)<1).map(c=>c.id);
+        return parentsAt&&kidsAt.length?(prefer==='parents'?F.f.parents.map(p=>p.id):kidsAt)
+          :parentsAt?F.f.parents.map(p=>p.id):kidsAt;
+      };
+      const parents=F.f.parents.map(p=>p.id);
+      seg(F.jx,F.jy,F.jx,by,F.grp,'',targets,parents,parents,F.sourceYIds,[]);
+      seg(F.lo,by,F.hi,by,F.grp,'',targets,anchorsAt(F.lo,'parents'),anchorsAt(F.hi,'children'),[],[]);
+      F.f.kids.forEach(c=>seg(X(c),by,X(c),top,F.grp,'',branchIdsForChild(F.f,c),[c.id],[c.id],[],[c.id]));});
     const sib=siblingRoutes.filter(b=>b.g===g).map(b=>({...b,lo:Math.min(...b.members.map(X)),hi:Math.max(...b.members.map(X))}));
     lanes(sib);
     sib.forEach(b=>{
       const by=cy-H/2-14-b.lane*10;
       const members=b.members.slice().sort((a,c)=>X(a)-X(c)),anchorIndex=members.indexOf(b.anchor);
-      members.forEach(p=>seg(X(p),cy-H/2,X(p),by,b.group,'',p===b.anchor?members.filter(m=>m!==p).map(m=>m.id):[p.id],[p.id],[]));
+      members.forEach(p=>seg(X(p),cy-H/2,X(p),by,b.group,'',p===b.anchor?members.filter(m=>m!==p).map(m=>m.id):[p.id],[p.id],[p.id],[p.id],[]));
       for(let i=0;i<members.length-1;i++){
         const target=i<anchorIndex?members[i]:members[i+1];
-        seg(X(members[i]),by,X(members[i+1]),by,b.group,'',[target.id],[members[i].id],[members[i+1].id]);
+        seg(X(members[i]),by,X(members[i+1]),by,b.group,'',[target.id],[members[i].id],[members[i+1].id],[],[]);
       }
     });
     cy=top+H/2;
@@ -1067,16 +1072,19 @@ if(typeof document!=='undefined'){
   const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
   const applyView=()=>view.setAttribute('transform',`translate(${T.x},${T.y}) scale(${T.k})`);
   const segmentPath=(s,extra={})=>{
-    const point=(x,y,ids)=>{
-      if(!ids.length)return [x,y];
+    const point=(x,y,xIds,yIds)=>{
       let dx=0,dy=0;
-      ids.forEach(id=>{
+      xIds.forEach(id=>{
         const saved=renderedOffsets[id]||{x:0,y:0},moving=extra[id]||{x:0,y:0};
-        dx+=saved.x+moving.x;dy+=saved.y+moving.y;
+        dx+=saved.x+moving.x;
       });
-      return [x+dx/ids.length,y+dy/ids.length];
+      yIds.forEach(id=>{
+        const saved=renderedOffsets[id]||{x:0,y:0},moving=extra[id]||{x:0,y:0};
+        dy+=saved.y+moving.y;
+      });
+      return [x+(xIds.length?dx/xIds.length:0),y+(yIds.length?dy/yIds.length:0)];
     };
-    const a=point(s.x1,s.y1,s.aIds),b=point(s.x2,s.y2,s.bIds);
+    const a=point(s.x1,s.y1,s.aIds,s.aYIds),b=point(s.x2,s.y2,s.bIds,s.bYIds);
     return s.y1===s.y2
       ?`M${a[0]},${a[1]}L${b[0]},${a[1]}L${b[0]},${b[1]}`
       :`M${a[0]},${a[1]}L${a[0]},${b[1]}L${b[0]},${b[1]}`;
