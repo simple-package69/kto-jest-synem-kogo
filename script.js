@@ -46,6 +46,79 @@ function removePerson(p){
   all().forEach(o=>{if(!seen.has(o.id)){delete S.people[o.id];collapsed.delete(o.id);hiddenPeople.delete(o.id);delete manualOffsets[o.id];selectedNodes.delete(o.id);}});
 }
 
+/* ---------- GEDCOM 5.5.1: names, sex and family links ---------- */
+function exportGedcom(){
+  const root=P(S.rootId),people=[root,...byId(all()).filter(p=>p!==root)],fams=new Map();
+  const fam=ids=>{const k=ids.slice().sort((a,b)=>a-b).join('+');
+    if(!fams.has(k))fams.set(k,{ids:k.split('+').map(Number),kids:[]});return fams.get(k);};
+  byId(all()).forEach(p=>p.partners.forEach(o=>{if(o>p.id&&P(o))fam([p.id,o]);}));
+  byId(all()).forEach(c=>{const ps=c.parents.filter(id=>P(id));if(ps.length)fam(ps).kids.push(c.id);});
+  const list=[...fams.values()],xi={},x=id=>xi[id];
+  people.forEach((p,i)=>{xi[p.id]='@I'+(i+1)+'@';});
+  list.forEach((f,i)=>{f.x='@F'+(i+1)+'@';
+    const [a,b]=f.ids.map(P);
+    if(!b){f.husb=isM(a)?a:null;f.wife=isM(a)?null:a;}
+    else if(isM(a)!==isM(b)){f.husb=isM(a)?a:b;f.wife=isM(a)?b:a;}
+    else{f.husb=a;f.wife=b;}});
+  const out=['0 HEAD','1 SOUR KTO_JEST_SYNEM_KOGO','2 NAME Kto jest synem kogo?','1 SUBM @U1@','1 GEDC','2 VERS 5.5.1','2 FORM LINEAGE-LINKED','1 CHAR UTF-8'];
+  people.forEach(p=>{
+    out.push('0 '+x(p.id)+' INDI');
+    const name=String(p.name||'').replace(/[\r\n\/]+/g,' ').replace(/\s+/g,' ').trim();
+    if(name)out.push('1 NAME '+name);
+    out.push('1 SEX '+(isF(p)?'F':'M'));
+    list.forEach(f=>{if(f.ids.includes(p.id))out.push('1 FAMS '+f.x);});
+    list.forEach(f=>{if(f.kids.includes(p.id))out.push('1 FAMC '+f.x);});
+  });
+  list.forEach(f=>{
+    out.push('0 '+f.x+' FAM');
+    if(f.husb)out.push('1 HUSB '+x(f.husb.id));
+    if(f.wife)out.push('1 WIFE '+x(f.wife.id));
+    f.kids.forEach(id=>out.push('1 CHIL '+x(id)));
+  });
+  out.push('0 @U1@ SUBM','1 NAME Unknown','0 TRLR');
+  return out.join('\r\n')+'\r\n';
+}
+function importGedcom(text){
+  const indi=new Map(),fams=[];let cur=null,type='';
+  String(text).replace(/^\uFEFF/,'').split(/\r\n?|\n/).forEach(line=>{
+    const m=/^\s*(\d+)\s+(?:(@[^@]+@)\s+)?(\S+)(?:\s(.*))?$/.exec(line);if(!m)return;
+    const lvl=+m[1],tag=m[3].toUpperCase(),val=(m[4]||'').trim();
+    if(lvl===0){type=tag;cur=null;
+      if(tag==='INDI'&&m[2]){cur={x:m[2],name:'',sex:'',named:false,parents:[],partners:[]};indi.set(m[2],cur);}
+      else if(tag==='FAM'){cur={sp:[],kids:[]};fams.push(cur);}
+      return;}
+    if(lvl!==1||!cur)return;
+    if(type==='INDI'){
+      if(tag==='NAME'&&!cur.named){cur.named=true;cur.name=val.replace(/\//g,' ').replace(/\s+/g,' ').trim();}
+      else if(tag==='SEX')cur.sex=val.charAt(0).toUpperCase();
+    }else if(type==='FAM'){
+      if(tag==='HUSB'||tag==='WIFE')cur.sp.push({x:val,tag});
+      else if(tag==='CHIL')cur.kids.push(val);
+    }
+  });
+  if(!indi.size)throw new Error('no people (INDI records) found');
+  for(const f of fams){
+    const sp=[];
+    f.sp.forEach(s=>{const p=indi.get(s.x);if(!p||sp.includes(p)||sp.length>=2)return;
+      if(p.sex!=='M'&&p.sex!=='F')p.sex=s.tag==='WIFE'?'F':'M';sp.push(p);});
+    if(sp.length===2&&!sp[0].partners.includes(sp[1])){sp[0].partners.push(sp[1]);sp[1].partners.push(sp[0]);}
+    f.kids.forEach(k=>{const c=indi.get(k);if(c&&!c.parents.length&&!sp.includes(c))c.parents=sp.slice();});
+  }
+  const list=[...indi.values()],kidsOf=new Map(list.map(p=>[p,[]]));
+  list.forEach(c=>c.parents.forEach(p=>kidsOf.get(p).push(c)));
+  /* keep the largest connected family; its first person in the file becomes the starting person */
+  const comp=new Map();let best=null;
+  list.forEach(p=>{if(comp.has(p))return;const c=[p];comp.set(p,c);
+    for(let i=0;i<c.length;i++)[...c[i].parents,...c[i].partners,...kidsOf.get(c[i])].forEach(o=>{if(!comp.has(o)){comp.set(o,c);c.push(o);}});
+    if(!best||c.length>best.length)best=c;});
+  const keep=list.filter(p=>comp.get(p)===best);
+  reset('M');S.people={};S.nextId=1;
+  keep.forEach(p=>{p.node=newPerson(p.sex==='F'?'F':'M');p.node.name=p.name;});
+  keep.forEach(p=>{p.node.parents=p.parents.map(o=>o.node.id);p.node.partners=p.partners.map(o=>o.node.id);});
+  S.rootId=S.selected=keep[0].node.id;
+  return {total:list.length,kept:keep.length,dropped:list.length-keep.length};
+}
+
 /* ---------- relation paths & names JSON ---------- */
 const RELS=['father','mother','husband','wife','brother','sister','son','daughter'];
 const isM=x=>x.sex==='M',isF=x=>x.sex==='F';
@@ -469,12 +542,12 @@ const rules=text=>text.trim().split('\n').map(l=>{const [re,name]=l.split('=');r
 const OLD_RULES=rules(`
 PF=dziad
 PM=baba
-CD=wnuka
+CD=wnuczka (wnęczka)
 FB=stryj
 MB=wuj
 FZ=ciota
-BS=synowiec (♂) / brataniec (♀)
-BD=synowica (♂) / bratanica (♀)
+BS=synowiec (♂) / brataniec (bratanek) (♀)
+BD=synowica (♂) / bratanica (bratanka) (♀)
 PPF=pradziad
 PPM=prababa
 CCD=prawnuka
@@ -488,28 +561,37 @@ MHM|FWM=baba przybrana 2
 MHZ=ciota przybrana
 HFZ=ciota męża
 WFZ=ciota żony
-WM=teścia
-WFW=teścia przybrana
+WF=cieść (teść)
+WM=ćcia (teścia)
+WMH=cieść przybrany (teść przybrany)
+WFW=ćcia przybrana (teścia przybrana)
+BWF=cieść brata (teść brata)
+BW=jątrew (bratowa)
+PSW=jątrew przybrana (bratowa przybrana)
+HF=świekier (świekr)
+WB=szurzy (szurza)
+SW=snecha (sneszka, niewiastka)
 WPM=prateścia
-BWM=teścia brata
+BWM=ćcia brata (teścia brata)
 BWS=synowiec przybrany (♂) / brataniec przybrany (♀)
 BWD=synowica przybrana (♂) / bratanica przybrana (♀)
-DHD|SWD=wnuka przybrana 2
-ESD|EDD=wnuka przybrana 1
 `);
 const OLD_WORDS={stryjek:'stryj',wujek:'wuj','siołka':'sioła','prasiołka':'prasioła',stryjenka:'stryjna',wujenka:'wujna',prastryjenka:'prastryjna',prawujenka:'prawujna'};
 const MODERN_RULES=rules(`
-PM=babka
 [FM]B|[FM][FM][BZ]S|[FM]ZH=wujek
 [FM]Z|[FM][FM][BZ]D|[FM]BW=ciotka
 BS=bratanek
 BD=bratanica
+ZS=siostrzeniec
+ZD=siostrzenica
 [FM]PS=wujek przyrodni
 [FM]PD=ciotka przyrodnia
 PSS=bratanek przyrodni
 PSD=bratanica przyrodnia
+PDS=siostrzeniec przyrodni
+PDD=siostrzenica przyrodnia
 P[FM]B|P[FM]ZH=dziadek cioteczny
-P[FM]Z|P[FM]BW=babka cioteczna
+P[FM]Z|P[FM]BW=babcia cioteczna
 [FM][BZ]S=kuzyn
 [FM][BZ]D=kuzynka
 [FM][BZ]CS=syn kuzyna / kuzynki
@@ -542,8 +624,8 @@ SW=synowa
 ZH|HB|WB=szwagier
 HZ|WZ=szwagierka
 BW=bratowa
-[HW]ZH=szwagier małżonka
-[HW]BW=bratowa małżonka
+[HW]ZH=szwagier
+[HW]BW=szwagierka
 ZHB=brat szwagra
 ZHZ=siostra szwagra
 BWB=brat bratowej
@@ -969,6 +1051,13 @@ if(typeof document!=='undefined'){
   I18N.en.hintNames=I18N.en.hintNames.replace('Right-click a person to rename their relation or remove them.','Right-click a person to rename their relation, hide them or remove them.');
   I18N.pl.importJson='Importuj JSON';I18N.en.importJson='Import JSON';
   I18N.pl.exportJson='Eksportuj JSON';I18N.en.exportJson='Export JSON';
+  I18N.pl.importGed='Importuj GEDCOM';I18N.en.importGed='Import GEDCOM';
+  I18N.pl.exportGed='Eksportuj GEDCOM';I18N.en.exportGed='Export GEDCOM';
+  I18N.pl.gedImported='Wczytano osób z pliku GEDCOM: ';I18N.en.gedImported='People loaded from the GEDCOM file: ';
+  I18N.pl.gedDropped=' Pominięto osoby niepołączone z resztą rodziny: ';I18N.en.gedDropped=' Skipped people not connected to the rest of the family: ';
+  I18N.pl.badGed='Nie można wczytać pliku GEDCOM: ';I18N.en.badGed='Could not load the GEDCOM file: ';
+  I18N.pl.gedHint='GEDCOM (.ged) to format programów genealogicznych. Przenoszone są imiona i nazwiska, płeć oraz powiązania rodzinne; daty, miejsca i notatki są pomijane. Import zastępuje obecne drzewo.';
+  I18N.en.gedHint='GEDCOM (.ged) is the format used by genealogy programs. Names, sex and family links are carried over; dates, places and notes are left out. Importing replaces the current tree.';
   I18N.pl.privacyHint='Drzewo jest przechowywane tylko w tej karcie i nie jest wysyłane ani zapisywane automatycznie. Zachowaj kopię przyciskiem „Eksportuj JSON”.';
   I18N.en.privacyHint='The tree stays in this tab and is not sent or saved automatically. Save a copy with “Export JSON”.';
   I18N.pl.panelCollapse='Zwiń panel';I18N.en.panelCollapse='Collapse panel';
@@ -1637,6 +1726,31 @@ if(typeof document!=='undefined'){
     const url=URL.createObjectURL(new Blob([text],{type:'application/json'}));
     a.href=url;
     a.download='family-tree.json';a.click();
+    setTimeout(()=>URL.revokeObjectURL(url),1000);
+  };
+  const decodeGed=buf=>{
+    const b=new Uint8Array(buf);
+    if(b[0]===0xFF&&b[1]===0xFE)return new TextDecoder('utf-16le').decode(b);
+    if(b[0]===0xFE&&b[1]===0xFF)return new TextDecoder('utf-16be').decode(b);
+    try{return new TextDecoder('utf-8',{fatal:true}).decode(b);}catch(_){return new TextDecoder('windows-1250').decode(b);}
+  };
+  $('importGed').onclick=()=>$('gedFile').click();
+  $('gedFile').onchange=async ev=>{
+    const file=ev.target.files[0];if(!file)return;
+    try{
+      const res=importGedcom(decodeGed(await file.arrayBuffer()));
+      prevX={};manualOffsets={};renderedTreeSignature=null;
+      $('fmsg').textContent='';
+      $('msg').textContent=tr('gedImported')+res.kept+'.'+(res.dropped?tr('gedDropped')+res.dropped+'.':'');
+      const pos=render({resetLayout:true}),bounds=svg.getBoundingClientRect();
+      T=fitTransform(pos,bounds.width,bounds.height);applyView();
+    }catch(err){$('msg').textContent=tr('badGed')+err.message;}
+    finally{ev.target.value='';}
+  };
+  $('exportGed').onclick=()=>{
+    const a=document.createElement('a');
+    const url=URL.createObjectURL(new Blob([exportGedcom()],{type:'text/plain;charset=utf-8'}));
+    a.href=url;a.download='family-tree.ged';a.click();
     setTimeout(()=>URL.revokeObjectURL(url),1000);
   };
   $('reset').onclick=()=>{if(confirm(tr('confirmReset'))){reset('M');renderedTreeSignature=null;$('msg').textContent='';$('fmsg').textContent='';render({resetLayout:true});}};
