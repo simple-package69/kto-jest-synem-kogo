@@ -208,7 +208,13 @@
         <button id="download" data-i18n="exportJson">Eksportuj JSON</button>
         <button id="print" data-i18n="print">Drukuj na A4 (poziomo)</button>
       </div>
+      <div class="row">
+        <button id="importGed" data-i18n="importGed">Importuj GEDCOM</button>
+        <button id="exportGed" data-i18n="exportGed">Eksportuj GEDCOM</button>
+      </div>
       <input id="jsonFile" type="file" accept=".json,application/json" hidden>
+      <input id="gedFile" type="file" accept=".ged,.gedcom,text/plain" hidden>
+      <p class="hint" data-i18n="gedHint">GEDCOM (.ged) to format programów genealogicznych. Przenoszone są imiona i nazwiska, płeć oraz powiązania rodzinne; daty, miejsca i notatki są pomijane. Import zastępuje obecne drzewo.</p>
       <p class="hint" data-i18n="privacyHint">Drzewo jest przechowywane tylko w tej karcie i nie jest wysyłane ani zapisywane automatycznie. Zachowaj kopię przyciskiem „Eksportuj JSON”.</p>
       <p class="hint" data-i18n-html="hintNames">Każdy wiersz nazywa osobę przez jej relację z osobą początkową, np. <code>"mother.sister": "Xyz"</code> znaczy „siostra mojej matki ma na imię Xyz”. Słowa: <code>father</code> ojciec, <code>mother</code> matka, <code>brother</code> brat, <code>sister</code> siostra, <code>husband</code> mąż, <code>wife</code> żona, <code>son</code> syn, <code>daughter</code> córka. Drugi brat to <code>brother[2]</code>, druga żona <code>wife[2]</code>. <code>son</code> to syn z pierwszym partnerem, <code>son(2)</code> syn z drugim partnerem, <code>son(0)</code> syn bez drugiego rodzica. Przeciągnij, aby przesunąć drzewo; przewiń, aby powiększyć.</p>
     </div>
